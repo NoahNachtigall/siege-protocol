@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIEGE PROTOCOL — Tactical CQB</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#05070a; font-family:'Segoe UI', Arial, sans-serif; color:#dfe6ee; }
+  #app { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---------- overlays ---------- */
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+            background:radial-gradient(ellipse at 50% 30%, #101822 0%, #05070a 75%); z-index:50; }
+  .screen.hidden, .hidden { display:none !important; }
+  .panel { background:rgba(10,16,24,.94); border:1px solid #2a3a4d; padding:28px 34px; width:min(900px, calc(100vw - 24px));
+           min-width:min(520px, calc(100vw - 24px)); max-height:calc(100vh - 28px); overflow-y:auto; box-shadow:0 0 60px rgba(0,0,0,.7); }
+  h1.title { font-size:52px; letter-spacing:8px; font-weight:800; color:#e8eef5; text-align:center; }
+  h1.title span { color:#e8a33d; }
+  .subtitle { text-align:center; color:#7d8ea0; letter-spacing:3px; margin:6px 0 30px; font-size:13px; }
+  h2.sect { font-size:16px; letter-spacing:3px; color:#e8a33d; margin:18px 0 10px; text-transform:uppercase; }
+  .btn { display:block; width:100%; margin:8px 0; padding:13px 20px; background:#16222f; border:1px solid #33475e;
+         color:#dfe6ee; font-size:15px; letter-spacing:2px; cursor:pointer; text-transform:uppercase; transition:all .12s; }
+  .btn:hover { background:#1f3145; border-color:#e8a33d; }
+  .btn:disabled { opacity:.42; cursor:not-allowed; }
+  .btn.primary { background:#8a5a14; border-color:#e8a33d; font-weight:700; }
+  .btn.primary:hover { background:#a86d1a; }
+  .btn.small { display:inline-block; width:auto; padding:8px 18px; font-size:12px; }
+  .room-input { width:100%; margin:5px 0; padding:12px 14px; border:1px solid #33475e; background:#0b121b; color:#dfe6ee; font:inherit; }
+  .room-code { color:#ffd58a; font-size:30px; font-weight:800; letter-spacing:7px; margin:8px 0 14px; text-align:center; }
+  #roomPlayers { list-style:none; margin:12px 0; border:1px solid #2a3a4d; background:#0b121b; }
+  #roomPlayers li { padding:9px 12px; border-bottom:1px solid #1d2a38; color:#c8d7e5; }
+  #roomPlayers li:last-child { border-bottom:0; }
+  #roomPlayerCount { color:#7d8ea0; font-size:11px; letter-spacing:2px; text-align:right; }
+  #multiplayerStatus { min-height:35px; color:#9fb0c2; font-size:12px; line-height:1.5; margin-top:12px; text-align:center; }
+  .match-config { margin:12px 0 18px; padding:14px; border:1px solid #2a3a4d; background:rgba(5,10,16,.65); }
+  .match-config h2 { margin-top:0; }
+  .config-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; }
+  .config-field { min-width:0; }
+  .config-field label { display:block; color:#8ea2b6; font-size:10px; letter-spacing:1.5px; margin:3px 0 6px; }
+  .config-field select { width:100%; min-width:0; }
+  .config-note { color:#71869b; font-size:11px; line-height:1.5; margin-top:10px; }
+  .operator-card { margin:10px 0; padding:10px 12px; border-left:3px solid #e8a33d; background:#0b121b; }
+  .operator-card b { color:#ffd58a; letter-spacing:1px; }
+  .operator-card span { display:block; color:#94a7ba; font-size:11px; margin-top:3px; }
+
+  .opts { display:flex; gap:10px; }
+  .opt-btn { flex:1; padding:14px 8px; background:#101a26; border:1px solid #2a3a4d; color:#b9c6d4; cursor:pointer;
+             text-align:center; font-size:12px; letter-spacing:1px; transition:all .12s; }
+  .opt-btn:hover { border-color:#5d7794; }
+  .opt-btn.sel { border-color:#e8a33d; background:#241a0c; color:#ffd58a; }
+  .opt-btn b { display:block; font-size:14px; margin-bottom:4px; color:inherit; }
+  .opt-btn i { font-style:normal; color:#7d8ea0; font-size:11px; }
+  .attlab { font-size:11px; letter-spacing:2px; color:#7d8ea0; margin:10px 0 4px; }
+  .attrow .opt-btn { padding:9px 6px; }
+  .attrow .opt-btn b { font-size:12px; margin-bottom:2px; }
+  .attrow .opt-btn i { font-size:10px; }
+  /* ---- scope ADS overlay ---- */
+  #scopeov { position:fixed; inset:0; pointer-events:none; z-index:30; display:flex; align-items:center; justify-content:center; }
+  #scopeov.hidden { display:none; }
+  #scopeov .mask { position:absolute; inset:0;
+    background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0, rgba(0,0,0,0) 23.5vmin, rgba(0,0,0,0.9) 25vmin, #000 26vmin); }
+  #scopeov .lensglow { position:absolute; width:47vmin; height:47vmin; border-radius:50%;
+    box-shadow: inset 0 0 70px 24px rgba(30,70,110,0.28), inset 0 0 10px 3px rgba(140,190,255,0.18); }
+  #scopeov svg.ret { width:47vmin; height:47vmin; position:relative; }
+  #scopeov.tier-mag .lensglow { box-shadow:inset 0 0 70px 24px rgba(110,70,20,.22), inset 0 0 10px 3px rgba(255,200,87,.24); }
+  #scopeov.tier-tele .lensglow { box-shadow:inset 0 0 70px 24px rgba(20,90,100,.22), inset 0 0 10px 3px rgba(97,242,227,.24); }
+  #scopeov.tier-mag svg.ret { filter:drop-shadow(0 0 2px rgba(255,200,87,.72)); }
+  #scopeov.tier-tele svg.ret { filter:drop-shadow(0 0 2px rgba(97,242,227,.72)); }
+  #phaseHud { position:fixed; z-index:22; top:18px; left:50%; transform:translateX(-50%); display:none; width:min(620px,calc(100vw - 28px));
+              padding:12px 16px; border:1px solid rgba(127,190,215,.5); background:rgba(5,12,19,.84); box-shadow:0 8px 28px #0008; text-align:center; }
+  #phaseHud.on { display:block; }
+  #phaseTitle { color:#83d8e8; font-size:13px; font-weight:800; letter-spacing:2.5px; }
+  #phaseMessage { color:#d0dce5; font-size:12px; margin:5px 0; }
+  #phaseClock { color:#ffd58a; font-size:21px; font-weight:800; letter-spacing:2px; }
+  #phaseOperator { color:#8ea2b6; font-size:10px; letter-spacing:1.3px; margin-top:3px; }
+  #phaseActions { display:flex; justify-content:center; gap:8px; margin-top:6px; }
+  #phaseActions .btn { width:auto; margin:3px 0 0; padding:7px 12px; font-size:10px; }
+  #droneHud { position:fixed; z-index:21; inset:12px; display:none; pointer-events:none; border:1px solid rgba(91,223,220,.28); }
+  #droneHud.on { display:block; }
+  #droneHud::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(0deg,transparent 0 4px,rgba(70,220,220,.035) 5px); }
+  #droneLabel { position:absolute; left:12px; top:12px; color:#8df6ed; background:#06151bcc; padding:7px 10px; font-size:10px; letter-spacing:2px; }
+  #droneControls { position:absolute; left:12px; bottom:12px; color:#d6e7e8; background:#06151bcc; padding:7px 10px; font-size:10px; letter-spacing:1px; }
+  #screen-loading .panel { text-align:center; max-width:520px; }
+  .loading-mark { color:#e8a33d; font-size:11px; letter-spacing:4px; }
+  #loadingTitle { font-size:28px; font-weight:800; letter-spacing:4px; margin:16px 0; }
+  .loading-track { height:4px; overflow:hidden; background:#1b2935; margin:20px 0 10px; }
+  .loading-track::after { content:""; display:block; width:35%; height:100%; background:#e8a33d; animation:loadingSweep 1.2s ease-in-out infinite alternate; }
+  @keyframes loadingSweep { from { transform:translateX(-100%); } to { transform:translateX(285%); } }
+
+  .setrow { display:flex; align-items:center; justify-content:space-between; margin:14px 0; gap:20px; }
+  .setrow label { letter-spacing:2px; font-size:13px; color:#9fb0c2; }
+  select { background:#16222f; color:#dfe6ee; border:1px solid #33475e; padding:8px 12px; font-size:14px; }
+  input[type=range] { width:220px; accent-color:#e8a33d; }
+  .hintline { color:#5d6f82; font-size:12px; margin-top:22px; line-height:1.7; }
+  kbd { background:#16222f; border:1px solid #33475e; padding:1px 6px; font-size:11px; border-radius:3px; }
+
+  /* ---------- HUD ---------- */
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:20; display:none; }
+  #hud.on { display:block; }
+  #crosshair { position:absolute; left:50%; top:50%; width:0; height:0; }
+  #crosshair .ch { position:absolute; background:#cfe3d8; box-shadow:0 0 2px #000; }
+  #ch-dot { position:absolute; left:-1.5px; top:-1.5px; width:3px; height:3px; background:#cfe3d8; border-radius:50%; }
+  #hitmarker { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) rotate(45deg); width:22px; height:22px; opacity:0; }
+  #hitmarker div { position:absolute; background:#fff; }
+  #hitmarker.kill div { background:#ff5544; }
+
+  #healthwrap { position:absolute; left:28px; bottom:26px; }
+  #healthbar { width:220px; height:10px; background:rgba(0,0,0,.55); border:1px solid #3a4c60; }
+  #healthfill { height:100%; width:100%; background:#67d98b; transition:width .15s; }
+  #healthnum { font-size:26px; font-weight:700; margin-top:4px; text-shadow:0 1px 3px #000; }
+
+  #ammowrap { position:absolute; right:30px; bottom:26px; text-align:right; }
+  #ammo { font-size:34px; font-weight:800; text-shadow:0 1px 3px #000; }
+  #ammo small { font-size:16px; color:#9fb0c2; font-weight:400; }
+  #weaponname { color:#9fb0c2; font-size:13px; letter-spacing:2px; text-transform:uppercase; }
+  #gadgetName { color:#e8a33d; font-size:12px; letter-spacing:1px; margin-top:6px; }
+
+  #topbar { position:absolute; top:14px; left:50%; transform:translateX(-50%); text-align:center; }
+  #timer { font-size:24px; font-weight:700; letter-spacing:2px; text-shadow:0 1px 3px #000; }
+  #aliveRow { display:flex; gap:26px; justify-content:center; margin-top:2px; font-size:13px; letter-spacing:1px; }
+  #aliveRow .atk { color:#5db4ff; } #aliveRow .def { color:#ff8d5d; }
+  #objwrap { width:260px; height:8px; background:rgba(0,0,0,.55); border:1px solid #3a4c60; margin:8px auto 0; display:none; }
+  #objwrap.on { display:block; }
+  #objfill { height:100%; width:0%; background:#e8a33d; }
+  #objlabel { font-size:11px; letter-spacing:2px; color:#e8a33d; margin-top:3px; display:none; }
+  #objlabel.on { display:block; }
+
+  #killfeed { position:absolute; top:16px; right:18px; text-align:right; font-size:13px; }
+  #killfeed div { background:rgba(0,0,0,.5); padding:3px 10px; margin:3px 0; border-right:2px solid #e8a33d; }
+
+  #hint { position:absolute; left:50%; bottom:120px; transform:translateX(-50%); font-size:14px; letter-spacing:1px;
+          color:#ffd58a; text-shadow:0 1px 3px #000; background:rgba(0,0,0,.45); padding:5px 14px; display:none; }
+  #hint.on { display:block; }
+  #defusePanel { position:absolute; left:50%; bottom:24px; transform:translateX(-50%); display:none; align-items:center; gap:14px;
+                 width:min(360px,calc(100vw - 40px)); padding:12px 16px; border:1px solid rgba(95,224,222,.48);
+                 background:linear-gradient(120deg,rgba(5,17,23,.95),rgba(10,23,32,.9)); box-shadow:0 8px 30px #0009; }
+  #defusePanel.on { display:flex; }
+  #defusePanel.active { border-color:rgba(95,224,222,.88); box-shadow:0 0 26px rgba(58,210,204,.22),0 8px 30px #0009; }
+  .defuse-sigil { position:relative; flex:0 0 42px; height:42px; display:grid; place-items:center; color:#8ef6ed;
+                  font-size:13px; font-weight:900; text-shadow:0 0 12px #43ded4; }
+  .defuse-ring { position:absolute; inset:0; border:2px solid rgba(91,223,220,.28); border-top-color:#8ef6ed;
+                 border-radius:50%; }
+  #defusePanel.active .defuse-ring { animation:defuseSpin 1.8s linear infinite; border-right-color:#8ef6ed; }
+  #defusePanel.active .defuse-sigil { animation:defusePulse .9s ease-in-out infinite alternate; }
+  .defuse-copy { flex:1; min-width:0; }
+  #defuseStatus { color:#8ef6ed; font-size:11px; font-weight:800; letter-spacing:1.6px; }
+  #defuseHint { color:#a9bac6; font-size:10px; letter-spacing:.7px; margin:4px 0 7px; }
+  #defuseProgress { height:3px; overflow:hidden; background:#253541; }
+  #defuseFill { width:0; height:100%; background:linear-gradient(90deg,#46b9c8,#a6fff1); transition:width .12s linear; box-shadow:0 0 8px #62e4dc; }
+  #defusePanel.active #defuseFill { background:linear-gradient(90deg,#47b9c6,#c4fff3); }
+  @keyframes defuseSpin { to { transform:rotate(360deg); } }
+  @keyframes defusePulse { to { filter:brightness(1.55); transform:scale(1.06); } }
+
+  #vignette { position:absolute; inset:0; pointer-events:none; opacity:0;
+              background:radial-gradient(ellipse at center, transparent 45%, rgba(180,0,0,.75) 100%); transition:opacity .25s; }
+  #flash { position:absolute; inset:0; pointer-events:none; background:#fff; opacity:0; }
+  #lowhp { position:absolute; inset:0; pointer-events:none; opacity:0;
+           background:radial-gradient(ellipse at center, transparent 55%, rgba(120,0,0,.55) 100%); }
+
+  #spectate { position:absolute; left:50%; top:38%; transform:translateX(-50%); text-align:center; display:none; }
+  #spectate.on { display:block; }
+  #spectate h3 { font-size:30px; color:#ff6655; letter-spacing:4px; text-shadow:0 2px 6px #000; }
+  #spectate p { color:#b9c6d4; margin-top:6px; }
+
+  #endTitle { font-size:56px; letter-spacing:10px; font-weight:800; }
+  #endTitle.win { color:#67d98b; } #endTitle.lose { color:#ff6655; }
+  #endSub { color:#9fb0c2; margin:10px 0 26px; letter-spacing:2px; text-align:center; }
+
+  /* ---------- LOBBY (R6-style full-bleed UI) ---------- */
+  :root { --rar-rare:#3aa7ff; --rar-epic:#a335ee; --rar-leg:#ff9900; --rar-bi:#3fe0e6; }
+  .lob-screen { background:
+    radial-gradient(1100px 520px at 18% -10%, rgba(232,67,63,.07), transparent 60%),
+    radial-gradient(900px 600px at 85% 110%, rgba(58,167,255,.06), transparent 60%),
+    radial-gradient(ellipse at 50% 30%, #0b1119 0%, #04060a 80%); }
+  .lob-shell { position:relative; display:flex; flex-direction:column; width:100%; height:100%; overflow:hidden; }
+  .lob-shell::before { content:""; position:absolute; inset:0; pointer-events:none; z-index:2;
+    background:repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.012) 3px 4px); }
+  /* top navigation bar */
+  .lob-nav { position:relative; z-index:3; display:flex; align-items:stretch; gap:16px; height:56px; flex:0 0 auto; padding:0 14px;
+    background:linear-gradient(180deg, rgba(15,21,30,.97), rgba(8,12,18,.97)); border-bottom:1px solid #1c2836; }
+  .lob-brand { align-self:center; font-size:15px; font-weight:800; letter-spacing:4px; color:#e8eef5; line-height:1.1; white-space:nowrap; }
+  .lob-brand span { color:#e8a33d; }
+  .lob-tabs { display:flex; gap:2px; height:100%; }
+  .lob-tab { appearance:none; border:none; background:transparent; color:#8195a8; font:inherit; font-size:12px; font-weight:700;
+    letter-spacing:2.5px; padding:0 20px; cursor:pointer; position:relative; text-transform:uppercase; transition:color .15s; }
+  .lob-tab:hover { color:#dfe6ee; }
+  .lob-tab.on { color:#fff; }
+  .lob-tab.on::after { content:""; position:absolute; left:10px; right:10px; bottom:0; height:3px; background:#e8433f;
+    box-shadow:0 0 10px rgba(232,67,63,.55); }
+  .lob-nav-right { margin-left:auto; display:flex; align-items:center; gap:8px; }
+  .lob-credits { display:flex; align-items:center; gap:8px; padding:8px 14px; background:#0b121b; border:1px solid #2a3a4d;
+    clip-path:polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px); }
+  .lob-credits svg { width:15px; height:15px; flex:0 0 auto; }
+  .lob-credits b { color:#ffd58a; font-size:16px; letter-spacing:1px; }
+  .lob-credits i { font-style:normal; font-size:9px; letter-spacing:2px; color:#7d8ea0; }
+  .lob-icon-btn { height:34px; padding:0 12px; background:#0b121b; border:1px solid #2a3a4d; color:#9fb0c2; cursor:pointer;
+    font:inherit; font-size:10px; font-weight:700; letter-spacing:2px; }
+  .lob-icon-btn:hover { color:#ffd58a; border-color:#e8a33d; }
+  /* hero banner (play tab) */
+  .hero { position:relative; height:230px; margin:-16px -18px 16px; overflow:hidden; border-bottom:1px solid #1a2634;
+    background:
+      radial-gradient(560px 240px at 78% 8%, rgba(232,163,61,.14), transparent 62%),
+      radial-gradient(680px 300px at 12% 96%, rgba(232,67,63,.12), transparent 60%),
+      radial-gradient(420px 220px at 45% 60%, rgba(58,167,255,.10), transparent 65%),
+      linear-gradient(160deg, #10161f 0%, #0a0f16 55%, #070b11 100%); }
+  .hero::after { content:""; position:absolute; inset:0;
+    background:repeating-linear-gradient(100deg, transparent 0 46px, rgba(255,255,255,.02) 46px 47px); }
+  .hero-map { position:absolute; right:18px; bottom:-14px; font-size:88px; font-weight:800; letter-spacing:8px;
+    color:rgba(255,255,255,.05); white-space:nowrap; }
+  .hero-banner { position:absolute; top:16px; left:20px; z-index:1; }
+  .hero-banner .hb-k { font-size:9px; letter-spacing:3px; color:#e8a33d; font-weight:700; }
+  .hero-banner .hb-t { font-size:26px; font-weight:800; letter-spacing:3px; color:#f2f6fa; margin:3px 0 2px;
+    text-shadow:0 2px 12px rgba(0,0,0,.6); }
+  .hero-banner .hb-s { font-size:11px; color:#8ea2b6; letter-spacing:1px; }
+  .hero-op { position:absolute; right:20px; bottom:16px; z-index:1; text-align:right; background:rgba(6,10,16,.82);
+    border:1px solid #223144; padding:10px 14px; min-width:210px; }
+  .hero-op .ho-k { font-size:8px; letter-spacing:3px; color:#7d8ea0; }
+  .hero-op .ho-n { font-size:17px; font-weight:800; letter-spacing:2px; color:#ffd58a; margin:3px 0 8px; }
+  .hero-op .btn { margin:0; width:100%; }
+  .lob-body { flex:1; min-height:0; position:relative; }
+  /* prep-phase loadout editing: only the loadout pane, no lobby chrome */
+  #screen-loadout.lob-prep .lob-tabs, #screen-loadout.lob-prep .lob-strip { display:none; }
+  .lob-pane { position:absolute; inset:0; overflow-y:auto; overflow-x:hidden; padding:16px 18px 22px; display:none;
+    scrollbar-width:thin; scrollbar-color:#2a3a4d transparent; }
+  .lob-pane.on { display:block; animation:lobIn .28s ease both; }
+  @keyframes lobIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+  .lob-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; align-items:start; }
+  .lob-box { position:relative; background:linear-gradient(180deg, rgba(13,20,29,.92), rgba(9,14,21,.92));
+    border:1px solid #223144; padding:14px 16px; min-width:0; }
+  .lob-box::before { content:""; position:absolute; top:-1px; left:-1px; width:26px; height:3px; background:#e8a33d; }
+  .lob-pane .opts { flex-wrap:wrap; }
+  .lob-pane .opt-btn { min-width:112px; }
+  .lob-select { width:100%; margin:2px 0 4px; }
+  .lob-sink { position:absolute; width:1px; height:1px; margin:-1px; padding:0; opacity:0; border:0; pointer-events:none; }
+  /* skin rows (loadout tab) */
+  .skin-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    padding:9px 10px; margin:7px 0; background:#0a1017; border:1px solid #1c2836; }
+  .skin-gun { min-width:0; }
+  .skin-gun span { display:block; font-size:12px; letter-spacing:2px; color:#dfe6ee; }
+  .skin-gun small { display:block; font-size:9px; letter-spacing:2px; color:#5d6f82; margin-top:3px; }
+  .skin-gun small.rar-rare { color:var(--rar-rare); }
+  .skin-gun small.rar-epic { color:var(--rar-epic); }
+  .skin-gun small.rar-legendary { color:var(--rar-leg); }
+  .skin-btns { display:flex; gap:5px; flex-wrap:wrap; }
+  .skin-btn { padding:6px 11px; background:#0e1621; border:1px solid #26364a; color:#8ea2b6; font-size:9px; font-weight:700;
+    letter-spacing:2px; cursor:pointer; transition:all .13s; }
+  .skin-btn:hover:not(:disabled) { color:#dfe6ee; border-color:#4d688a; }
+  .skin-btn:disabled { opacity:.3; cursor:not-allowed; }
+  .skin-btn.rar-rare { border-color:rgba(58,167,255,.4); color:#6db9ff; }
+  .skin-btn.rar-epic { border-color:rgba(163,53,238,.45); color:#bb77f0; }
+  .skin-btn.rar-legendary { border-color:rgba(255,153,0,.45); color:#ffb340; }
+  .skin-btn.sel { color:#0a0f16; font-weight:800; }
+  .skin-btn.sel:not([class*="rar-"]) { background:#c8d7e5; border-color:#c8d7e5; }
+  .skin-btn.rar-rare.sel { background:var(--rar-rare); border-color:var(--rar-rare); color:#04121f; box-shadow:0 0 12px rgba(58,167,255,.4); }
+  .skin-btn.rar-epic.sel { background:var(--rar-epic); border-color:var(--rar-epic); color:#12041f; box-shadow:0 0 12px rgba(163,53,238,.4); }
+  .skin-btn.rar-legendary.sel { background:var(--rar-leg); border-color:var(--rar-leg); color:#1f1200; box-shadow:0 0 12px rgba(255,153,0,.45); }
+  /* play tab */
+  .map-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:9px; }
+  .map-card { position:relative; padding:11px 13px; background:linear-gradient(160deg, #111c2a, #0a1017); border:1px solid #223144;
+    cursor:pointer; min-width:0; transition:transform .15s, border-color .15s, box-shadow .15s; }
+  .map-card:hover { transform:translateY(-2px); border-color:#4d688a; }
+  .map-card.sel { border-color:#e8a33d; box-shadow:0 0 0 1px rgba(232,163,61,.6), 0 8px 20px rgba(232,163,61,.12); }
+  .map-card b { display:block; font-size:12px; letter-spacing:2px; color:#e8eef5; }
+  .map-card i { display:block; font-style:normal; font-size:10px; line-height:1.5; color:#7d8ea0; margin-top:4px; }
+  .map-card.sel::after { content:"▸ DEPLOY SITE"; position:absolute; top:9px; right:11px; font-size:8px; letter-spacing:2px; color:#e8a33d; }
+  .sum-card { margin-bottom:14px; }
+  .sum-row { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:7px 2px; border-bottom:1px dashed #1c2836; }
+  .sum-row span { font-size:9px; letter-spacing:2.5px; color:#5d6f82; }
+  .sum-row b { font-size:12px; letter-spacing:1.5px; color:#ffd58a; text-align:right; }
+  .btn.begin { width:100%; margin:6px 0 0; padding:17px 20px; font-size:16px; font-weight:800; letter-spacing:5px;
+    clip-path:polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+  /* shop tab */
+  .shop-head { display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:14px; }
+  .shop-balance { text-align:right; line-height:1; }
+  .shop-balance b { font-size:42px; font-weight:800; color:#ffd58a; letter-spacing:2px; text-shadow:0 0 22px rgba(255,213,138,.35); }
+  .shop-balance i { font-style:normal; font-size:11px; letter-spacing:3px; color:#7d8ea0; margin-left:6px; }
+  .pack-row { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; }
+  .pack-card { position:relative; display:flex; flex-direction:column; align-items:center; text-align:center; gap:2px;
+    padding:16px 12px 14px; background:linear-gradient(180deg, #121d2b, #0a1017); border:1px solid #24344a; min-width:0;
+    transition:transform .16s, border-color .16s, box-shadow .16s; }
+  .pack-card:hover { transform:translateY(-3px); border-color:#8ea2b6; }
+  .pack-elite { border-color:rgba(58,167,255,.35); }
+  .pack-elite:hover { border-color:var(--rar-rare); box-shadow:0 10px 26px rgba(58,167,255,.12); }
+  .pack-apex { border-color:rgba(255,153,0,.4); }
+  .pack-apex:hover { border-color:var(--rar-leg); box-shadow:0 10px 26px rgba(255,153,0,.14); }
+  .pack-blackice { border-color:rgba(63,224,230,.4); background:linear-gradient(180deg, #0a2731, #06181f); }
+  .pack-blackice:hover { border-color:var(--rar-bi); box-shadow:0 10px 26px rgba(63,224,230,.18); }
+  .pack-blackice .pack-crate { color:var(--rar-bi); }
+  .pack-blackice .pack-price { color:#8df2f6; }
+  .skin-gun small.rar-blackice { color:var(--rar-bi); }
+  .skin-btn.rar-blackice { border-color:rgba(63,224,230,.45); color:#66e8ec; }
+  .skin-btn.rar-blackice.sel { background:var(--rar-bi); border-color:var(--rar-bi); color:#03272b; box-shadow:0 0 12px rgba(63,224,230,.45); }
+  .inv-chip.rar-blackice { color:var(--rar-bi); border-color:var(--rar-bi); background:rgba(63,224,230,.08); }
+  .reveal-face.rar-blackice { border-color:var(--rar-bi); animation:legendPulse 1.4s ease-in-out infinite alternate; }
+  .reveal-face.rar-blackice .reveal-rar { color:var(--rar-bi); }
+  .pack-crate { color:#8ea2b6; line-height:0; }
+  .pack-elite .pack-crate { color:var(--rar-rare); }
+  .pack-apex .pack-crate { color:var(--rar-leg); }
+  .pack-crate svg { width:58px; height:58px; }
+  .pack-card h3 { font-size:13px; letter-spacing:3px; color:#e8eef5; margin:7px 0 1px; }
+  .pack-price { color:#ffd58a; font-size:17px; font-weight:700; letter-spacing:1px; }
+  .pack-odds { display:flex; flex-direction:column; gap:2px; margin:8px 0 11px; font-size:9px; letter-spacing:1.5px; font-weight:700; }
+  .pack-odds .o-rare { color:var(--rar-rare); }
+  .pack-odds .o-epic { color:var(--rar-epic); }
+  .pack-odds .o-legendary { color:var(--rar-leg); }
+  .pack-open { width:100%; margin:0; }
+  #shopMsg { min-height:16px; margin-top:9px; font-size:11px; letter-spacing:1.5px; }
+  /* pack reveal overlay — R6-style rotating weapon showcase */
+  #packReveal { position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center;
+    background:linear-gradient(135deg, #241a4d 0%, #3a2a7a 45%, #6a3fa0 100%); }
+  #packReveal.on { display:flex; }
+  .prv-stage { position:relative; width:min(1040px, 94vw); height:min(600px, 86vh); animation:lobIn .3s ease both; }
+  #prvCanvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+  .prv-menu { position:absolute; left:0; bottom:120px; display:flex; flex-direction:column; gap:8px; z-index:2; }
+  .prv-btn { min-width:158px; text-align:left; padding:9px 16px; font-size:11px; font-weight:800; letter-spacing:2px;
+    color:#cfd6e4; background:rgba(10,12,20,.72); border:1px solid rgba(255,255,255,.14); cursor:pointer; }
+  .prv-btn:hover { background:rgba(30,34,48,.85); }
+  .prv-btn.on { background:linear-gradient(90deg, #35e0c8, #2aa8c0); color:#062a26; border-color:transparent; }
+  .prv-info { position:absolute; left:0; right:0; bottom:24px; text-align:center; z-index:2; }
+  .prv-name { font-size:22px; font-weight:800; letter-spacing:3px; color:#fff; text-shadow:0 2px 12px rgba(0,0,0,.5); }
+  .prv-sub { font-size:10px; letter-spacing:3px; color:#d8c9ff; margin-top:4px; }
+  .prv-note { font-size:10px; letter-spacing:1.5px; color:#ffd58a; margin-top:6px; min-height:14px; }
+  .prv-rar-rare { color:#7cc4ff !important; }
+  .prv-rar-epic { color:#d9a6ff !important; }
+  .prv-rar-legendary { color:#ffb02e !important; }
+  .prv-rar-blackice { color:#59e6ea !important; }
+  .skin-thumb { width:112px; height:62px; object-fit:contain; filter:drop-shadow(0 2px 6px rgba(0,0,0,.5)); flex:none; }
+  /* inventory grid */
+  .inv-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }
+  .inv-card { display:flex; flex-direction:column; gap:7px; padding:12px; background:#0a1017; border:1px solid #1f2d3d; min-width:0; }
+  .inv-card.on { border-color:#3d5673; box-shadow:inset 0 0 0 1px rgba(232,163,61,.25); }
+  .inv-nm { font-size:11px; letter-spacing:2px; color:#dfe6ee; }
+  .inv-chip { align-self:flex-start; padding:3px 8px; border:1px solid; font-size:8px; font-weight:800; letter-spacing:2px; }
+  .inv-chip.rar-rare { color:var(--rar-rare); border-color:var(--rar-rare); background:rgba(58,167,255,.08); }
+  .inv-chip.rar-epic { color:var(--rar-epic); border-color:var(--rar-epic); background:rgba(163,53,238,.08); }
+  .inv-chip.rar-legendary { color:var(--rar-leg); border-color:var(--rar-leg); background:rgba(255,153,0,.08); }
+  .inv-card .btn.small { width:100%; margin:0; }
+  .inv-card .btn.small.equipped { background:#241a0c; border-color:#e8a33d; color:#ffd58a; }
+  /* redeem */
+  .redeem-row { display:flex; gap:8px; flex-wrap:wrap; align-items:stretch; }
+  .redeem-row .room-input { flex:1; min-width:170px; margin:0; }
+  .redeem-row .btn { margin:0; }
+  #redeemMsg { min-height:15px; margin-top:7px; font-size:11px; letter-spacing:1.5px; }
+  /* bottom strip (R6-style card row) */
+  .lob-strip { position:relative; z-index:3; display:flex; gap:9px; padding:10px 14px; border-top:1px solid #223144;
+    background:rgba(5,8,13,.96); }
+  .strip-card { flex:1 1 0; min-width:0; display:flex; flex-direction:column; justify-content:center; gap:3px;
+    padding:10px 14px; background:linear-gradient(160deg, #121c2a, #0a1017); border:1px solid #223144; cursor:pointer;
+    text-align:left; font:inherit; transition:border-color .15s, transform .15s; }
+  .strip-card:hover { border-color:#4d688a; transform:translateY(-2px); }
+  .strip-card .sc-label { font-size:8px; letter-spacing:2.5px; color:#7d8ea0; font-weight:700; }
+  .strip-card .sc-main { font-size:13px; font-weight:800; letter-spacing:1.5px; color:#e8eef5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .strip-card .sc-sub { font-size:9px; letter-spacing:1px; color:#7d8ea0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .strip-card.red { background:linear-gradient(90deg, #7e171c, #4d0f13); border-color:#a03036; }
+  .strip-card.red .sc-label { color:#ff9d9d; }
+  .strip-card.red .sc-main { color:#fff; }
+  .strip-card.red .sc-sub { color:#e8b7b7; }
+  .strip-card.bi { background:linear-gradient(120deg, #05242c, #07333e); border-color:#155f6d; }
+  .strip-card.bi .sc-label { color:#59c8d2; }
+  .strip-card.bi .sc-main { color:#8df2f6; text-shadow:0 0 12px rgba(63,224,230,.45); }
+  .strip-card.bi .sc-sub { color:#4fa8b3; }
+  .strip-deploy { flex:0 0 280px; display:flex; }
+  .strip-deploy .btn { width:100%; margin:0; font-size:14px; font-weight:800; letter-spacing:3px;
+    clip-path:polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  /* deploy progress bar (contract: #deployWrap > #deployFill) */
+  #deployWrap { position:fixed; left:50%; bottom:36px; transform:translateX(-50%); z-index:55; display:none;
+    width:min(560px,74vw); height:26px; pointer-events:none;
+    background:rgba(4,8,13,.88); border:1px solid #3a4c60; box-shadow:0 6px 24px rgba(0,0,0,.65); }
+  #deployWrap:not(.hidden) { display:block; }
+  #deployWrap::after { content:""; position:absolute; inset:0;
+    background:repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(210,230,245,.09) calc(10% - 1px) 10%); }
+  #deployTag { position:absolute; top:-19px; left:0; right:0; text-align:center; font-size:10px; font-weight:700;
+    letter-spacing:4px; color:#ffd58a; text-shadow:0 1px 3px #000; }
+  #deployFill { position:absolute; left:0; top:0; bottom:0; width:0%;
+    background:linear-gradient(90deg, #7a4f10, #e8a33d 55%, #ffd58a);
+    clip-path:polygon(0 0, calc(100% - 7px) 0, 100% 100%, 0 100%);
+    box-shadow:0 0 16px rgba(232,163,61,.5); transition:width .12s linear; }
+  /* responsive */
+  @media (max-width: 1080px) {
+    .pack-row { grid-template-columns:repeat(2, minmax(0,1fr)); }
+  }
+  @media (max-width: 980px) {
+    .lob-grid { grid-template-columns:minmax(0,1fr); }
+    .shop-balance b { font-size:34px; }
+    .lob-strip { flex-wrap:wrap; }
+    .strip-card { flex:1 1 40%; }
+    .strip-deploy { flex:1 1 100%; }
+    .hero-map { font-size:54px; }
+  }
+  @media (max-width: 620px) {
+    .lob-tab { padding:0 10px; font-size:10px; letter-spacing:1.5px; }
+    .lob-pane { padding:12px 12px 18px; }
+    .lob-brand { font-size:12px; letter-spacing:2px; }
+    .lob-strip { padding:8px 10px; }
+    .strip-card { flex:1 1 100%; }
+    .map-grid, .inv-grid { grid-template-columns:minmax(0,1fr); }
+    .pack-row { grid-template-columns:minmax(0,1fr); }
+    .reveal-card { width:210px; height:290px; }
+    #deployWrap { width:82vw; }
+    .hero { height:190px; }
+    .hero-op { display:none; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- ============ SCOPE OVERLAY (ADS sight picture) ============ -->
+<div id="scopeov" class="hidden"></div>
+<div id="droneHud">
+  <div id="droneLabel">GROUND RECON · SPECTRE ROVER</div>
+  <div id="droneControls">W FORWARD · S BACK · A LEFT · D RIGHT · MOUSE STEERS</div>
+</div>
+<div id="phaseHud">
+  <div id="phaseTitle">PREPARATION</div>
+  <div id="phaseMessage"></div>
+  <div id="phaseClock">00:24</div>
+  <div id="phaseOperator"></div>
+  <div id="phaseActions">
+    <button class="btn small" id="btnPrepLoadout">Edit Loadout</button>
+    <button class="btn primary small" id="btnPhaseReady">Begin Assault</button>
+  </div>
+</div>
+<div id="screen-loading" class="screen hidden">
+  <div class="panel">
+    <div class="loading-mark">SIEGE PROTOCOL · FIELD OPERATIONS</div>
+    <div id="loadingTitle">BUILDING OPERATION AREA</div>
+    <div id="loadingTrack" class="loading-track"></div>
+    <div id="loadingMessage" class="subtitle" style="margin:0">Preparing the site and assembling your squad…</div>
+    <button class="btn hidden" id="loadingBack" style="margin-top:18px">Back to Menu</button>
+  </div>
+</div>
+
+<!-- ============ HUD ============ -->
+<div id="hud">
+  <div id="vignette"></div>
+  <div id="lowhp"></div>
+  <div id="flash"></div>
+  <div id="crosshair">
+    <div id="ch-dot"></div>
+    <div class="ch" id="ch-t"></div><div class="ch" id="ch-b"></div>
+    <div class="ch" id="ch-l"></div><div class="ch" id="ch-r"></div>
+  </div>
+  <div id="hitmarker"><div style="left:9px;top:0;width:4px;height:7px"></div><div style="left:9px;bottom:0;width:4px;height:7px"></div><div style="top:9px;left:0;height:4px;width:7px"></div><div style="top:9px;right:0;height:4px;width:7px"></div></div>
+  <div id="healthwrap">
+    <div id="healthbar"><div id="healthfill"></div></div>
+    <div id="healthnum">100</div>
+  </div>
+  <div id="ammowrap">
+    <div id="weaponname">R4-C CARBINE</div>
+    <div id="ammo">30 <small>/ 120</small></div>
+    <div id="gadgetName">BREACH CHARGE [G]</div>
+  </div>
+  <div id="topbar">
+    <div id="timer">2:30</div>
+    <div id="aliveRow"><span class="atk">ATK <b id="aliveAtk">5</b></span><span class="def">DEF <b id="aliveDef">5</b></span></div>
+    <div id="objwrap"><div id="objfill"></div></div>
+    <div id="objlabel">SECURING OBJECTIVE…</div>
+  </div>
+  <div id="killfeed"></div>
+  <div id="hint"></div>
+  <div id="defusePanel" aria-live="polite">
+    <div class="defuse-sigil"><div class="defuse-ring"></div><span id="defuseKey">F</span></div>
+    <div class="defuse-copy">
+      <div id="defuseStatus">HOSTILES CLEARED</div>
+      <div id="defuseHint">Move to the device and press F to begin</div>
+      <div id="defuseProgress"><div id="defuseFill"></div></div>
+    </div>
+  </div>
+  <div id="spectate"><h3>YOU ARE DOWN</h3><p id="spectateSub">Spectating — your team is still fighting…</p></div>
+</div>
+
+<!-- ============ DEPLOY PROGRESS (contract: #deployWrap > #deployFill, UI.setDeployProgress) ============ -->
+<div id="deployWrap" class="hidden">
+  <div id="deployTag">DEPLOYING</div>
+  <div id="deployFill"></div>
+</div>
+
+<!-- ============ MULTIPLAYER ============ -->
+<div id="screen-multiplayer" class="screen hidden">
+  <div class="panel">
+    <h2 class="sect" style="margin-top:0">Squad Operations — Online</h2>
+    <div id="roomConnect">
+      <label class="attlab" for="playerName">OPERATOR NAME</label>
+      <input id="playerName" class="room-input" maxlength="16" value="Operator" autocomplete="nickname">
+      <button class="btn primary" id="btnHostRoom">Host Room</button>
+      <h2 class="sect">Join a Room</h2>
+      <label class="attlab" for="roomCodeInput">SIX-CHARACTER ROOM CODE</label>
+      <input id="roomCodeInput" class="room-input" maxlength="6" placeholder="ABC234" autocomplete="off">
+      <button class="btn" id="btnJoinRoom">Join Room</button>
+      <div class="hintline">Online play connects players directly, peer-to-peer — no server to run. Host a room and share the six-character code with friends; anyone who opens this site can join. On a LAN you can also run <kbd>python server.py</kbd> and add <kbd>?net=ws</kbd> for the classic room server.</div>
+    </div>
+    <div id="roomLobby" class="hidden">
+      <div class="config-note">Custom matches are player-versus-player only: no NPC teammates or enemies. At least two players are required.</div>
+      <div class="attlab" style="text-align:center">ROOM CODE</div>
+      <div id="roomCode" class="room-code">------</div>
+      <button class="btn small" id="btnCopyRoom">Copy Code</button>
+      <div id="roomPlayerCount">0 / 4 OPERATORS</div>
+      <ul id="roomPlayers"></ul>
+      <div class="match-config" id="lobbyConfig">
+        <h2 class="sect">Operation Setup</h2>
+        <div class="config-grid">
+          <div class="config-field host-setting"><label for="lobbyTeamSelect">HOST TEAM</label><select id="lobbyTeamSelect"></select></div>
+          <div class="config-field host-setting"><label for="lobbyMapSelect">MAP (HOST)</label><select id="lobbyMapSelect"></select></div>
+          <div class="config-field"><label for="lobbyOperatorSelect">YOUR OPERATOR</label><select id="lobbyOperatorSelect"></select></div>
+          <div class="config-field"><label for="lobbySkinSelect">YOUR UNIFORM</label><select id="lobbySkinSelect"></select></div>
+        </div>
+        <div id="lobbyOperatorCard" class="operator-card"></div>
+        <div class="config-note">The host sets the map and starting side; teams are balanced automatically. Choose your own operator and uniform.</div>
+      </div>
+      <button class="btn primary" id="btnStartRoom" disabled>Start PvP Match</button>
+      <button class="btn" id="btnLeaveRoom">Leave Room</button>
+    </div>
+    <div id="multiplayerStatus">Host a new room or join with a room code.</div>
+    <button class="btn" id="btnBackMultiplayer">Back</button>
+  </div>
+</div>
+
+<!-- ============ LOBBY (LOADOUT / PLAY / SHOP) ============ -->
+<div id="screen-loadout" class="screen hidden lob-screen">
+  <div class="lob-shell">
+    <div class="lob-nav">
+      <div class="lob-brand">SIEGE <span>PROTOCOL</span></div>
+      <div class="lob-tabs" id="lobTabs" role="tablist">
+        <button class="lob-tab on" data-tab="play" role="tab" aria-selected="true" type="button">Play</button>
+        <button class="lob-tab" data-tab="loadout" role="tab" aria-selected="false" type="button">Loadout</button>
+        <button class="lob-tab" data-tab="shop" role="tab" aria-selected="false" type="button">Shop</button>
+      </div>
+      <div class="lob-nav-right">
+        <button class="lob-icon-btn" id="btnBackLoadout" type="button">MENU</button>
+        <div class="lob-credits" title="Credits">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#ffd58a" stroke-width="1.8"/><path d="M12 6.8v10.4M9.4 9.6h3.7a1.9 1.9 0 0 1 0 3.8H9.9" fill="none" stroke="#ffd58a" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <b id="lobCredits">0</b><i>CR</i>
+        </div>
+        <button class="lob-icon-btn" id="btnMultiLobby" type="button" title="Online Multiplayer">⚔</button>
+        <button class="lob-icon-btn" id="btnSettingsLobby" type="button" title="Settings">⚙</button>
+      </div>
+    </div>
+    <div class="lob-body">
+
+      <!-- ---- LOADOUT ---- -->
+      <div class="lob-pane" id="pane-loadout" role="tabpanel">
+        <div class="lob-grid">
+          <div class="lob-box" id="matchConfig">
+            <h2 class="sect" style="margin-top:0">Operator</h2>
+            <label class="attlab" for="operatorSelect">SELECT OPERATOR</label>
+            <select id="operatorSelect" class="lob-select"></select>
+            <label class="attlab" for="skinSelect">UNIFORM</label>
+            <select id="skinSelect" class="lob-select"></select>
+            <div id="operatorCard" class="operator-card"></div>
+          </div>
+          <div class="lob-box">
+            <h2 class="sect" style="margin-top:0">Primary Weapon</h2>
+            <div class="opts" id="primaryOpts">
+              <div class="opt-btn sel" data-primary="r4c"><b>R4-C CARBINE</b><i>Auto · 30 rd · Holo sight · Vert grip</i></div>
+              <div class="opt-btn" data-primary="mp5"><b>MP5</b><i>SMG · 30 rd · 1.5× optic · Low recoil</i></div>
+              <div class="opt-btn" data-primary="m590a1"><b>M590A1</b><i>Pump · 7 shells · Wall breaching</i></div>
+            </div>
+            <h2 class="sect">Customize — <span id="custWeapon">R4-C CARBINE</span></h2>
+            <div class="attlab">SCOPE</div>
+            <div class="opts attrow" id="scopeOpts"></div>
+            <div class="attlab">BARREL</div>
+            <div class="opts attrow" id="barrelOpts"></div>
+          </div>
+          <div class="lob-box">
+            <h2 class="sect" style="margin-top:0">Tactical Gadget</h2>
+            <div class="opts" id="gadgetOpts">
+              <div class="opt-btn sel" data-gadget="breach"><b>BREACH CHARGE</b><i>Blast a hole through soft walls</i></div>
+              <div class="opt-btn" data-gadget="flash"><b>FLASHBang</b><i>Blind enemies with a flash</i></div>
+              <div class="opt-btn" data-gadget="wire"><b>BARBED WIRE</b><i>Slows and rustles for anyone crossing it</i></div>
+              <div class="opt-btn" data-gadget="alarm"><b>PROXIMITY ALARM</b><i>Trips and alerts defenders to contact</i></div>
+            </div>
+          </div>
+          <div class="lob-box">
+            <h2 class="sect" style="margin-top:0">Weapon Skins</h2>
+            <div class="config-note" style="margin-top:0">Earn finishes from crates in the Shop. Equipped skins show on your weapon in the field.</div>
+            <div id="skinRows"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---- PLAY ---- -->
+      <div class="lob-pane on" id="pane-play" role="tabpanel">
+        <div class="hero">
+          <div class="hero-map" id="heroMap">RELAY DEPOT</div>
+          <div class="hero-banner">
+            <div class="hb-k">SEASON 1 · OPERATION</div>
+            <div class="hb-t" id="heroOp">NIGHT MARKET</div>
+            <div class="hb-s" id="heroTheme">Urban night-market hall and back alleys</div>
+          </div>
+          <div class="hero-op">
+            <div class="ho-k">OPERATOR UPDATE</div>
+            <div class="ho-n" id="heroOperator">WAYFINDER</div>
+            <button class="btn small" id="btnHeroLoadout" type="button">View Loadout</button>
+          </div>
+        </div>
+        <div class="lob-grid">
+          <div class="lob-box" id="playConfig">
+            <h2 class="sect" style="margin-top:0">Side</h2>
+            <div class="opts" id="teamBtns">
+              <div class="opt-btn sel" data-team="atk"><b>ATTACKERS</b><i>Breach, clear, defuse</i></div>
+              <div class="opt-btn" data-team="def"><b>DEFENDERS</b><i>Fortify the site and hold</i></div>
+            </div>
+            <select id="teamSelect" class="lob-sink" tabindex="-1" aria-hidden="true"></select>
+            <h2 class="sect">Map</h2>
+            <div class="map-grid" id="mapCards"></div>
+            <select id="mapSelect" class="lob-sink" tabindex="-1" aria-hidden="true"></select>
+          </div>
+          <div class="lob-box">
+            <h2 class="sect" style="margin-top:0">Deployment Summary</h2>
+            <div id="playSummary" class="sum-card"></div>
+            <div id="prepLockNote" class="config-note hidden">Match settings are locked while the preparation phase runs — use Edit Loadout to change the weapon, attachments or gadget.</div>
+            <button class="btn primary begin" id="btnDeployBig" type="button">Begin Preparation</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ---- SHOP ---- -->
+      <div class="lob-pane" id="pane-shop" role="tabpanel">
+        <div class="shop-head">
+          <div>
+            <h2 class="sect" style="margin:0">Field Shop</h2>
+            <div class="config-note" style="margin:4px 0 0">Crates contain weapon finishes. Duplicate drops refund 40% of the crate price.</div>
+          </div>
+          <div class="shop-balance"><b id="shopCredits">0</b><i>CR</i></div>
+        </div>
+        <div class="pack-row" id="packRow"></div>
+        <div id="shopMsg"></div>
+        <h2 class="sect">Owned Finishes</h2>
+        <div class="inv-grid" id="shopInv"></div>
+        <h2 class="sect">Codes</h2>
+        <div class="lob-box" style="margin-bottom:14px">
+          <div class="redeem-row">
+            <input id="redeemInput" class="room-input" maxlength="32" placeholder="ENTER CODE" autocomplete="off">
+            <button class="btn small" id="redeemBtn" type="button">Redeem</button>
+          </div>
+          <div id="redeemMsg"></div>
+          <div class="config-note">Operator codes grant credit payouts. Codes are not case-sensitive.</div>
+        </div>
+      </div>
+
+    </div>
+    <div class="lob-strip">
+      <button class="strip-card red" id="stripMode" type="button">
+        <span class="sc-label">OPERATION</span>
+        <span class="sc-main" id="stripModeName">RELAY DEPOT</span>
+        <span class="sc-sub" id="stripModeSub">ATTACKERS · CLICK TO CHANGE</span>
+      </button>
+      <button class="strip-card" id="stripColl" type="button">
+        <span class="sc-label">COLLECTION</span>
+        <span class="sc-main" id="stripCollMain">0 / 16 FINISHES</span>
+        <span class="sc-sub" id="stripCollSub">EARN IN CRATES · EQUIP IN LOADOUT</span>
+      </button>
+      <button class="strip-card bi" id="stripBI" type="button">
+        <span class="sc-label">NEW · LIMITED</span>
+        <span class="sc-main">BLACK ICE PACK</span>
+        <span class="sc-sub" id="stripBISub">25,000 CR · EVERY WEAPON</span>
+      </button>
+      <button class="strip-card" id="stripOp" type="button">
+        <span class="sc-label">OPERATOR</span>
+        <span class="sc-main" id="stripOpName">WAYFINDER</span>
+        <span class="sc-sub" id="stripOpSub">· ATT</span>
+      </button>
+      <div class="strip-deploy">
+        <button class="btn primary" id="btnDeploy" type="button">Begin Preparation</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ SETTINGS ============ -->
+<div id="screen-settings" class="screen hidden">
+  <div class="panel">
+    <h2 class="sect" style="margin-top:0">Settings</h2>
+    <div class="setrow">
+      <label>Graphics Quality</label>
+      <select id="setQuality">
+        <option value="low">Low</option>
+        <option value="medium">Medium</option>
+        <option value="high" selected>High</option>
+      </select>
+    </div>
+    <div class="setrow">
+      <label>Master Volume — <span id="volLabel">70%</span></label>
+      <input type="range" id="setVolume" min="0" max="100" value="70">
+    </div>
+    <div class="setrow">
+      <label>Mouse Sensitivity</label>
+      <input type="range" id="setSens" min="20" max="200" value="100">
+    </div>
+    <button class="btn" id="btnSettingsBack">Back</button>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="screen-pause" class="screen hidden" style="background:rgba(3,5,8,.72)">
+  <div class="panel" style="text-align:center; min-width:380px">
+    <h2 class="sect" style="margin-top:0">Paused</h2>
+    <button class="btn primary" id="btnResume">Resume</button>
+    <button class="btn" id="btnSettingsPause">Settings</button>
+    <button class="btn" id="btnAbort">Abort Mission</button>
+  </div>
+</div>
+
+<!-- ============ END ============ -->
+<div id="screen-end" class="screen hidden" style="background:rgba(3,5,8,.82)">
+  <div id="endTitle" class="win">VICTORY</div>
+  <div id="endSub">All defenders eliminated</div>
+  <div style="display:flex; gap:10px">
+    <button class="btn primary" id="btnAgain" style="width:200px">Play Again</button>
+    <button class="btn" id="btnMenu" style="width:200px">Main Menu</button>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module" src="./main.js"></script>
+<!-- pack reveal showcase (direct child of body so position:fixed is not trapped by screen transforms) -->
+<div id="packReveal">
+  <div class="prv-stage">
+    <canvas id="prvCanvas"></canvas>
+    <div class="prv-menu">
+      <button class="prv-btn" id="prvOpenNext" type="button">OPEN NEXT</button>
+      <button class="prv-btn" id="prvEquip" type="button">EQUIP</button>
+      <button class="prv-btn" id="prvBack" type="button">BACK</button>
+    </div>
+    <div class="prv-info">
+      <div class="prv-name" id="prvName">—</div>
+      <div class="prv-sub" id="prvSub"></div>
+      <div class="prv-note" id="prvNote"></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
