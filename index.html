@@ -32,6 +32,13 @@
   #roomPlayers { list-style:none; margin:12px 0; border:1px solid #2a3a4d; background:#0b121b; }
   #roomPlayers li { padding:9px 12px; border-bottom:1px solid #1d2a38; color:#c8d7e5; }
   #roomPlayers li:last-child { border-bottom:0; }
+  #bugList { list-style:none; margin:12px 0; border:1px solid #2a3a4d; background:#0b121b; max-height:220px; overflow:auto; }
+  #bugList li { padding:9px 12px; border-bottom:1px solid #1d2a38; color:#c8d7e5; display:flex; gap:10px; align-items:center; }
+  #bugList li:last-child { border-bottom:0; }
+  #bugList .bug-st { margin-left:auto; font-size:10px; font-weight:800; letter-spacing:1.5px; padding:3px 8px; border:1px solid #2a3a4d; color:#7d8ea0; }
+  #bugList .bug-st.st-confirmed { color:#3aa7ff; border-color:#3aa7ff; }
+  #bugList .bug-st.st-fixed { color:#67d98b; border-color:#67d98b; }
+  #bugList .bug-st.st-failed { color:#ff6655; border-color:#ff6655; }
   #roomPlayerCount { color:#7d8ea0; font-size:11px; letter-spacing:2px; text-align:right; }
   #multiplayerStatus { min-height:35px; color:#9fb0c2; font-size:12px; line-height:1.5; margin-top:12px; text-align:center; }
   .match-config { margin:12px 0 18px; padding:14px; border:1px solid #2a3a4d; background:rgba(5,10,16,.65); }
@@ -518,6 +525,23 @@
   </div>
 </div>
 
+<!-- ============ BUG REPORTS ============ -->
+<div id="screen-bugs" class="screen hidden">
+  <div class="panel">
+    <h2 class="sect" style="margin-top:0">Report a Bug</h2>
+    <div class="config-note">Found something broken? Tell us what happened. Confirmed bugs pay <b id="bugRewC">250</b> CR, fixed bugs pay <b id="bugRewF">1,000</b> CR — credited automatically to this browser the next time the lobby syncs.</div>
+    <label class="attlab" for="bugDesc">WHAT HAPPENED</label>
+    <input id="bugDesc" class="room-input" maxlength="120" placeholder="e.g. alarm keeps ringing after defuse">
+    <label class="attlab" for="bugSteps">STEPS / MORE CONTEXT (OPTIONAL)</label>
+    <textarea id="bugSteps" class="room-input" rows="3" style="height:auto; resize:vertical" placeholder="what you were doing, map, operator…"></textarea>
+    <button class="btn primary" id="btnSendReport">Submit Report</button>
+    <div id="bugMsg" class="config-note"></div>
+    <h2 class="sect">My Reports</h2>
+    <ul id="bugList"></ul>
+    <button class="btn" id="btnBackBugs">Back</button>
+  </div>
+</div>
+
 <!-- ============ LOBBY (LOADOUT / PLAY / SHOP) ============ -->
 <div id="screen-loadout" class="screen hidden lob-screen">
   <div class="lob-shell">
@@ -535,6 +559,7 @@
           <b id="lobCredits">0</b><i>CR</i>
         </div>
         <button class="lob-icon-btn" id="btnMultiLobby" type="button" title="Online Multiplayer">⚔</button>
+        <button class="lob-icon-btn" id="btnBugs" type="button" title="Report a Bug">🐞</button>
         <button class="lob-icon-btn" id="btnSettingsLobby" type="button" title="Settings">⚙</button>
       </div>
     </div>

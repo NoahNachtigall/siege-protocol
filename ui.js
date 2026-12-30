@@ -2,6 +2,7 @@
 import { WEAPONS } from './weapons.js';
 import { Skins, PACKS, RARITY_META } from './skins.js';
 import { startPreview, stopPreview, renderThumb } from './preview.js';
+import { Reports, REPORT_TOKEN } from './reports.js';
 const $ = (id) => document.getElementById(id);
 const WEAPON_LABELS = { r4c: 'R4-C CARBINE', mp5: 'MP5', m590a1: 'M590A1', p226: 'P226 TACTICAL' };
 
@@ -195,6 +196,28 @@ export const UI = {
     });
     $('btnHeroLoadout').onclick = () => { this.uiClick(); this.setTab('loadout'); };
     $('btnSettingsLobby').onclick = () => { this.uiClick(); this.settingsFrom = 'lob'; this.show('settings'); };
+    $('btnBugs').onclick = () => { this.uiClick(); this.renderBugs(); this.syncBugRewards(); this.show('bugs'); };
+    $('btnBackBugs').onclick = () => { this.uiClick(); this.enterLobby(); };
+    $('btnSendReport').onclick = async () => {
+      this.uiClick();
+      const msg = $('bugMsg');
+      const desc = $('bugDesc').value.trim();
+      if (!desc) { msg.textContent = 'Describe the bug first.'; msg.style.color = '#ff6655'; return; }
+      msg.textContent = 'Sending…'; msg.style.color = '#8ea2b6';
+      try {
+        await Reports.submit(desc, $('bugSteps').value);
+        $('bugDesc').value = ''; $('bugSteps').value = '';
+        msg.textContent = REPORT_TOKEN
+          ? 'Report filed — thanks, operator.'
+          : 'GitHub opened in a new tab — submit it there. Your report is tracked either way.';
+        msg.style.color = '#67d98b';
+        this.renderBugs();
+      } catch (e) {
+        msg.textContent = (e && e.message) || 'Could not send the report.';
+        msg.style.color = '#ff6655';
+        this.renderBugs();
+      }
+    };
     $('prvBack').onclick = () => { this.uiClick(); this.closeReveal(); };
     $('prvOpenNext').onclick = () => { if (this._packId) this.openPackFlow(this._packId); };
     $('stripMode').onclick = () => { this.uiClick(); this.setTab('play'); };
@@ -347,6 +370,7 @@ export const UI = {
     this.updateLoadoutMode();
     this.setTab('play');
     this.refreshLobby();
+    this.syncBugRewards();
     this.show('loadout');
   },
 
@@ -412,7 +436,7 @@ export const UI = {
   },
 
   show(name) {
-    for (const s of ['menu', 'loadout', 'settings', 'pause', 'end', 'multiplayer', 'loading']) {
+    for (const s of ['menu', 'loadout', 'settings', 'pause', 'end', 'multiplayer', 'loading', 'bugs']) {
       const el = $('screen-' + s);
       if (el) el.classList.toggle('hidden', s !== name);
     }
@@ -458,6 +482,42 @@ export const UI = {
     const text = Skins.credits().toLocaleString('en-US');
     $('lobCredits').textContent = text;
     $('shopCredits').textContent = text;
+  },
+
+  // ---- bug reports ----
+  syncBugRewards() {
+    Reports.sync().then((earned) => {
+      if (earned > 0) this.refreshCredits();
+      this.renderBugs();
+    }).catch(() => {});
+  },
+
+  renderBugs() {
+    const list = $('bugList');
+    const rewards = Reports.rewards();
+    $('bugRewC').textContent = rewards.confirmed.toLocaleString('en-US');
+    $('bugRewF').textContent = rewards.fixed.toLocaleString('en-US');
+    list.innerHTML = '';
+    const items = Reports.list();
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.textContent = 'No reports yet — this profile is bug-free.';
+      list.appendChild(li);
+    }
+    for (const r of items) {
+      const li = document.createElement('li');
+      const txt = document.createElement('span');
+      txt.textContent = r.description + (r.issue ? ` (#${r.issue})` : '');
+      const st = document.createElement('span');
+      st.className = 'bug-st st-' + r.status;
+      st.textContent = r.status === 'confirmed'
+        ? `CONFIRMED +${rewards.confirmed.toLocaleString('en-US')}`
+        : r.status === 'fixed'
+          ? `FIXED +${rewards.fixed.toLocaleString('en-US')}`
+          : r.status === 'failed' ? 'NOT SENT' : 'PENDING';
+      li.append(txt, st);
+      list.appendChild(li);
+    }
   },
 
   renderMaps() {
@@ -709,7 +769,7 @@ export const UI = {
     this.refreshLobby();
   },
   hideAll() {
-    for (const s of ['menu', 'loadout', 'settings', 'pause', 'end', 'multiplayer', 'loading']) {
+    for (const s of ['menu', 'loadout', 'settings', 'pause', 'end', 'multiplayer', 'loading', 'bugs']) {
       const el = $('screen-' + s);
       if (el) el.classList.add('hidden');
     }
