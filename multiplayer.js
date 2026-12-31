@@ -361,6 +361,10 @@ export class MultiplayerClient {
       this.handlers.onKill && this.handlers.onKill(message);
       return;
     }
+    if (message.type === 'botDown') {
+      this.handlers.onBotDown && this.handlers.onBotDown(message);
+      return;
+    }
     if (message.type === 'ping') {
       // only the host answers pings; it is the relay all clients measure against
       if (this.room && this.room.host && message.from !== this.room.playerId) {
@@ -482,6 +486,14 @@ export class MultiplayerClient {
 
   reportKill(victimId, killerId, head) {
     if (this.connected && this.inRound) this._send({ type: 'kill', victim: victimId, killer: killerId, head: !!head });
+  }
+
+  // Host-only: announce a bot death (from relayed damage or the host's own
+  // shots) so every client can render the killfeed line.
+  reportBotDown(bot, killerId, killerName, head, melee) {
+    if (this.connected && this.inRound && this.room && this.room.host) {
+      this._send({ type: 'botDown', botId: bot.id, killerId, killerName, head: !!head, melee: !!melee });
+    }
   }
 
   startRound(config = {}) {

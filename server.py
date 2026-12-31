@@ -220,6 +220,16 @@ def handle_message(peer, message):
             "head": bool(message.get("head")),
         }, exclude=peer)
         return
+    if message.get("type") == "botDown":
+        broadcast(room, {
+            "type": "botDown",
+            "botId": message.get("botId"),
+            "killerId": message.get("killerId"),
+            "killerName": str(message.get("killerName") or "?")[:24],
+            "head": bool(message.get("head")),
+            "melee": bool(message.get("melee")),
+        }, exclude=peer)
+        return
     if message.get("type") == "start":
         if not peer.host:
             peer.send({"type": "error", "message": "Only the host can start the operation."})

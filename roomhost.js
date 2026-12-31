@@ -134,6 +134,17 @@ export class RoomHost {
       this.broadcast({ type: 'kill', victim: message.victim, killer: message.killer, head: !!message.head }, peerId);
       return;
     }
+    if (type === 'botDown') {
+      this.broadcast({
+        type: 'botDown',
+        botId: message.botId,
+        killerId: message.killerId,
+        killerName: String(message.killerName || '?').slice(0, 24),
+        head: !!message.head,
+        melee: !!message.melee,
+      }, peerId);
+      return;
+    }
     if (type === 'profile') {
       if (RoomHost.validId(message.operatorId)) peer.operatorId = message.operatorId;
       if (RoomHost.validId(message.skinId)) peer.skinId = message.skinId;

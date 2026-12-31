@@ -204,6 +204,12 @@ export class BotManager {
       bot.alive = rec[5] !== 0;
       bot.group.visible = bot.alive;
       if (wasAlive && !bot.alive) bot.vel.set(0, 0, 0);
+      // a resurrected bot (host state says alive again) must become hittable
+      // again — damage() removes its meshes from the list when it dies
+      if (!wasAlive && bot.alive) {
+        if (this.hitMeshes.indexOf(bot.headMesh) < 0) this.hitMeshes.push(bot.headMesh);
+        if (this.hitMeshes.indexOf(bot.torsoMesh) < 0) this.hitMeshes.push(bot.torsoMesh);
+      }
     }
   }
 

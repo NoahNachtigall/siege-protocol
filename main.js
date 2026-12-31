@@ -56,8 +56,28 @@ const G = {
 
   damageBot(bot, dmg, head, byPlayer, melee) {
     if (this.bots && this.state === 'playing') {
+      if (remoteBotsActive()) {
+        // The host is authoritative for relayed bots. Applying damage locally
+        // would be overwritten by the host's state at 8 Hz — killed bots would
+        // "resurrect" with their hit meshes gone (unshootable zombies). Report
+        // the hit and give the shooter instant feedback instead.
+        if (byPlayer && this.multiplayer) {
+          this.multiplayer.reportBotDamage(bot, dmg, head, melee);
+          UI.hitmarker(false);
+          AudioSys.hitmarker();
+        }
+        return;
+      }
+      const wasAlive = bot.alive;
       this.bots.damage(bot, dmg, head, byPlayer, melee);
+      const mpOn = this.multiplayer && this.multiplayer.connected && this.multiplayer.inRound;
       if (byPlayer && this.multiplayer) this.multiplayer.reportBotDamage(bot, dmg, head, melee);
+      // host's own kills must reach the other clients' killfeeds
+      if (mpOn && byPlayer && wasAlive && !bot.alive && this.multiplayer.room.host) {
+        const room = this.multiplayer.room;
+        const me = (this.multiplayer.players || []).find((p) => p.id === room.playerId);
+        this.multiplayer.reportBotDown(bot, room.playerId, me ? me.name : 'You', head, melee);
+      }
     }
   },
   damageRemotePlayer(playerId, dmg, head, melee = false) {
@@ -598,6 +618,15 @@ function beginAssault(fromUser = false) {
 
 function pauseGame() {
   if (G.state !== 'playing') return;
+  if (G.multiplayer && G.multiplayer.connected) {
+    // live match: the simulation keeps running — opponents cannot wait for
+    // you. The pause menu is an overlay only; resume re-locks the mouse.
+    document.getElementById('pauseTitle').textContent = 'Menu — Match Live';
+    UI.show('pause');
+    UI.hint('LIVE OPERATION — THE MATCH DOES NOT PAUSE');
+    return;
+  }
+  document.getElementById('pauseTitle').textContent = 'Paused';
   G.state = 'paused';
   UI.show('pause');
 }
@@ -1085,13 +1114,34 @@ G.multiplayer = new MultiplayerClient(scene, {
   },
   onError: (message) => UI.multiplayerStatus(message),
   onBotDamage: (message) => {
-    if (!G.bots || G.state !== 'playing') return;
+    // Only the host simulates the relayed bots authoritatively; everyone else
+    // learns about bot deaths through the botDown relay instead.
+    const room = G.multiplayer && G.multiplayer.room;
+    if (!room || !room.host || !G.bots || G.state !== 'playing') return;
     const bot = G.bots.bots.find((candidate) => candidate.id === message.botId);
     if (!bot || !bot.alive) return;
     bot.lastAttacker = message.playerName;
     const wasAlive = bot.alive;
     G.bots.damage(bot, message.damage, message.head, false, false);
-    if (wasAlive && !bot.alive) UI.killfeed(`${message.playerName} ▸ ${bot.name}`);
+    if (wasAlive && !bot.alive) {
+      G.multiplayer.reportBotDown(bot, message.playerId, message.playerName, message.head, message.melee);
+    }
+  },
+  onBotDown: (message) => {
+    const room = G.multiplayer && G.multiplayer.room;
+    if (!room || !G.bots) return;
+    // the host already shows its own feed from its local simulation
+    if (!room.host) {
+      const bot = G.bots.bots.find((candidate) => candidate.id === message.botId);
+      let msg = `${message.killerName} ▸ ${bot ? bot.name : 'Bot'}`;
+      if (message.head) msg += '  (HEADSHOT)';
+      else if (message.melee) msg += '  (MELEE)';
+      UI.killfeed(msg);
+      if (message.killerId === room.playerId) {
+        UI.hitmarker(true);
+        AudioSys.killConfirm();
+      }
+    }
   },
   onBotState: (bots) => {
     if (G.bots) G.bots.applyRemote(bots);
