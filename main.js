@@ -140,6 +140,10 @@ addEventListener('keydown', (e) => {
     if (G.gadgets.type === 'wire' || G.gadgets.type === 'alarm') G.gadgets.use();
     return;
   }
+  if (G.state === 'prep' && e.code === 'Digit7') {
+    UI.togglePrepLoadout();
+    return;
+  }
   if (G.state !== 'playing') return;
   if (!G.playerAlive && e.code === 'Space') { advanceSpectate(); return; }
   if (!G.playerAlive) return;
@@ -893,8 +897,6 @@ function updatePreparation(dt) {
         G.bots.update(dt, eye, G.phase === 'drone' ? false : G.playerAlive, P.crouch);
       }
     }
-    G.phaseTime = Math.max(0, G.phaseTime - dt);
-    UI.updatePreparation(G.phaseTime);
     if (G.phase === 'defender-setup' && G.playerTeam === 'def' && G.gadgets) {
       UI.hint(G.gadgets.canPlace()
         ? (G.gadgets.type === 'wire' ? 'G — PLACE BARBED WIRE' : 'G — PLACE PROXIMITY ALARM')
@@ -902,10 +904,13 @@ function updatePreparation(dt) {
     } else {
       UI.hint(G.phase === 'drone' ? 'SPACE — HOP OVER LOW COVER' : null);
     }
-    if (G.phaseTime <= 0) {
-      beginAssault();
-      return;
-    }
+  }
+  // the prep clock keeps running even while the loadout editor is open
+  G.phaseTime = Math.max(0, G.phaseTime - dt);
+  UI.updatePreparation(G.phaseTime);
+  if (G.phaseTime <= 0) {
+    beginAssault();
+    return;
   }
   G.world.update(dt);
 }

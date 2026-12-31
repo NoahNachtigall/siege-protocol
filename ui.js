@@ -804,8 +804,8 @@ export const UI = {
     $('droneHud').classList.toggle('on', phase === 'drone');
     $('phaseTitle').textContent = phase === 'drone' ? 'ATTACKER DRONE PHASE' : 'DEFENDER SITE SETUP';
     $('phaseMessage').textContent = phase === 'drone'
-      ? 'W forward · S reverse · A left · D right. Steer the rover with your mouse. The assault launches when the clock ends.'
-      : 'Position and check your loadout. Press Esc to free the cursor; click the arena for mouse look. The assault launches when the clock ends.';
+      ? 'W forward · S reverse · A left · D right. Steer the rover with your mouse. Press 7 to edit your loadout — the assault launches when the clock ends.'
+      : 'Position and check your loadout (7 edits it, the clock keeps running). Press Esc to free the cursor; click the arena for mouse look. The assault launches when the clock ends.';
     const operator = this.operators.find((entry) => entry.id === (loadout && loadout.operatorId));
     const map = this.maps.find((entry) => entry.id === (loadout && loadout.mapId));
     $('phaseOperator').textContent = `${operator ? operator.name : 'Operator'} · ${map ? map.name : 'Training Site'}`;
@@ -815,6 +815,21 @@ export const UI = {
   updatePreparation(seconds) {
     const remaining = Math.max(0, Math.ceil(seconds));
     $('phaseClock').textContent = `00:${String(remaining).padStart(2, '0')}`;
+  },
+
+  // 7-key toggle: open the prep loadout editor, or return to the prep HUD
+  togglePrepLoadout() {
+    const loadoutVisible = !$('screen-loadout').classList.contains('hidden');
+    if (this.prepEditing && loadoutVisible) {
+      this.callbacks.onApplyPrepLoadout && this.callbacks.onApplyPrepLoadout(this.copyLoadout());
+      this.setPrepEditing(false);
+      this.show('phase');
+    } else {
+      this.setPrepEditing(true);
+      this.updateLoadoutMode();
+      this.callbacks.onOpenPrepLoadout && this.callbacks.onOpenPrepLoadout();
+      this.show('loadout');
+    }
   },
 
   beginAssault(team) {
