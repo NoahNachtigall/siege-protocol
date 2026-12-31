@@ -68,6 +68,10 @@ export const UI = {
     };
     const saved = load();
     if (saved) this.settings = Object.assign(this.settings, saved);
+    // first run on a touch device: skip the desktop-heavy defaults
+    else if ((matchMedia('(pointer: coarse)').matches) || navigator.maxTouchPoints > 0) {
+      this.settings.quality = 'medium';
+    }
     this.applySettingsToDOM();
 
     $('btnMultiLobby').onclick = () => {

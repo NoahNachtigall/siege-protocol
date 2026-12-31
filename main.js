@@ -2,7 +2,7 @@
 // ADS / recoil / shake), round logic, and wiring between all modules.
 import * as THREE from 'three';
 import { GameMap, MAP_CATALOG } from './map.js';
-import { setQuality as setAssetQuality } from './assets.js';
+import { setQuality } from './assets.js';
 import { WeaponManager, WEAPONS, ATTACHMENTS } from './weapons.js';
 import { GadgetManager } from './gadgets.js';
 import { BotManager } from './bots.js';
@@ -10,6 +10,7 @@ import { AudioSys } from './audio.js';
 import { UI } from './ui.js';
 import { MultiplayerClient } from './multiplayer.js';
 import { OPERATORS, SKINS, getOperator, getSkin } from './operators.js';
+import { IS_TOUCH, initTouch, syncTouchLayer } from './touch.js';
 
 // ---------------------------------------------------------------- globals
 const app = document.getElementById('app');
@@ -240,7 +241,8 @@ function requestPointerLock() {
 renderer.domElement.addEventListener('click', () => {
   AudioSys.init();
   AudioSys.setVolume(UI.settings.volume / 100);
-  if ((G.state === 'playing' || G.state === 'prep') && document.pointerLockElement !== renderer.domElement) {
+  // touch devices use the on-screen look zone instead of pointer lock
+  if (!IS_TOUCH && (G.state === 'playing' || G.state === 'prep') && document.pointerLockElement !== renderer.domElement) {
     requestPointerLock();
   }
 });
@@ -369,16 +371,24 @@ function updatePlayer(dt) {
   _fwd.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
   _right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   _wish.set(0, 0, 0);
-  if (keys.has('KeyW')) _wish.add(_fwd);
-  if (keys.has('KeyS')) _wish.sub(_fwd);
-  if (keys.has('KeyD')) _wish.add(_right);
-  if (keys.has('KeyA')) _wish.sub(_right);
+  const tm = G.touchMove;
+  if (tm && (Math.abs(tm.x) > 0.05 || Math.abs(tm.y) > 0.05)) {
+    // analog touch stick — blended at keyboard-equivalent magnitude
+    _wish.addScaledVector(_right, tm.x);
+    _wish.addScaledVector(_fwd, tm.y);
+    if (_wish.lengthSq() > 1) _wish.normalize();
+  } else {
+    if (keys.has('KeyW')) _wish.add(_fwd);
+    if (keys.has('KeyS')) _wish.sub(_fwd);
+    if (keys.has('KeyD')) _wish.add(_right);
+    if (keys.has('KeyA')) _wish.sub(_right);
+  }
   const moving = _wish.lengthSq() > 0;
   if (moving) _wish.normalize();
 
   // sprint: holding shift while crouched stands you up (and drops the lean,
   // handled below) — you break into a run once you're back on your feet
-  const wantSprint = keys.has('ShiftLeft') && moving && !ads;
+  const wantSprint = (keys.has('ShiftLeft') || (tm && tm.sprint)) && moving && !ads;
   if (wantSprint) {
     if (P.crouch) { P.crouch = false; P.standT = 0.28; }
     P.standT = Math.max(0, P.standT - dt);
@@ -463,10 +473,17 @@ function updateDrone(dt) {
   _fwd.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw));
   _right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   _wish.set(0, 0, 0);
-  if (keys.has('KeyW')) _wish.add(_fwd);
-  if (keys.has('KeyS')) _wish.sub(_fwd);
-  if (keys.has('KeyD')) _wish.add(_right);
-  if (keys.has('KeyA')) _wish.sub(_right);
+  const tm = G.touchMove;
+  if (tm && (Math.abs(tm.x) > 0.05 || Math.abs(tm.y) > 0.05)) {
+    _wish.addScaledVector(_right, tm.x);
+    _wish.addScaledVector(_fwd, tm.y);
+    if (_wish.lengthSq() > 1) _wish.normalize();
+  } else {
+    if (keys.has('KeyW')) _wish.add(_fwd);
+    if (keys.has('KeyS')) _wish.sub(_fwd);
+    if (keys.has('KeyD')) _wish.add(_right);
+    if (keys.has('KeyA')) _wish.sub(_right);
+  }
   if (_wish.lengthSq() > 0) _wish.normalize();
   const speed = _wish.lengthSq() > 0 ? 4.2 : 0;
   P.vel.x += (_wish.x * speed - P.vel.x) * Math.min(1, (speed ? 8 : 4) * dt);
@@ -635,6 +652,8 @@ function resumeGame() {
   UI.hideAll();
   requestPointerLock();
 }
+// touch.js drives ADS through this (no right mouse button on phones)
+G.setAdsHeld = (v) => { adsHeld = v; };
 function backToMenu() {
   if (G.multiplayer && G.multiplayer.connected) G.multiplayer.leave();
   UI.multiplayerLeft();
@@ -667,8 +686,11 @@ function endRound(win, title, sub) {
 }
 
 function applyQuality(q) {
-  setAssetQuality(q); // Blender-pipeline models are high-quality only
-  renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'medium' ? 1 : Math.min(2, devicePixelRatio));
+  setQuality(q); // Blender-pipeline models are high-quality only
+  // cap the device pixel ratio on touch devices — phones rarely need 2x+
+  // and the extra fill rate is the first thing to melt their battery
+  const dprCap = IS_TOUCH ? 1.5 : 2;
+  renderer.setPixelRatio(q === 'low' ? 0.75 : q === 'medium' ? 1 : Math.min(dprCap, devicePixelRatio));
   renderer.shadowMap.enabled = q === 'high';
   if (G.world) G.world.applyQuality(q);
 }
@@ -1001,6 +1023,7 @@ function frame() {
     camera.lookAt(0, 1, 0);
     G.world.update(dt);
   }
+  syncTouchLayer(G.state);
   if (G.multiplayer) {
     G.multiplayer.update(dt, G.multiplayer.inRound ? {
       pos: P.pos,
@@ -1211,5 +1234,9 @@ async function connectRoom(action, name, code = '') {
 G.world = new GameMap(scene);
 applyQuality(UI.settings.quality);
 camera.position.set(0, 12, 16);
+initTouch(G, P, {
+  sens: () => UI.settings.sens,
+  pause: () => pauseGame(),
+});
 UI.enterLobby();
 frame();

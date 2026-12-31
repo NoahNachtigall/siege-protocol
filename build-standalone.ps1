@@ -3,7 +3,7 @@
 # ui.js needs Skins/PACKS/RARITY_META from skins.js at boot.
 $ErrorActionPreference = 'Stop'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$order = @('audio.js','assets-data.js','assets.js','map.js','weapons.js','skins.js','preview.js','reports.js','ui.js','gadgets.js','bots.js','operators.js','roomhost.js','multiplayer.js','main.js')
+$order = @('audio.js','assets-data.js','assets.js','map.js','weapons.js','skins.js','preview.js','reports.js','ui.js','gadgets.js','bots.js','operators.js','roomhost.js','multiplayer.js','touch.js','main.js')
 
 $html = Get-Content (Join-Path $dir 'index.html') -Raw -Encoding UTF8
 

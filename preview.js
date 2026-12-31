@@ -6,34 +6,34 @@ import * as THREE from 'three';
 import { buildModel, hasModel } from './assets.js';
 import { applyToModel } from './skins.js';
 
-let renderer = null;
-let scene = null;
+let prvRenderer = null;
+let prvScene = null;
 let cam = null;
 let raf = 0;
 let model = null;
 let t = 0;
 
 function ensure(canvas) {
-  if (!renderer) {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    scene = new THREE.Scene();
+  if (!prvRenderer) {
+    prvRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    prvRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    prvScene = new THREE.Scene();
     cam = new THREE.PerspectiveCamera(30, 16 / 9, 0.05, 10);
     cam.position.set(0.05, 0.08, 0.68);
     cam.lookAt(0, -0.01, -0.06);
     const hemi = new THREE.HemisphereLight(0xbfa8ff, 0x1a1030, 1.7);
-    scene.add(hemi);
+    prvScene.add(hemi);
     const key = new THREE.DirectionalLight(0xfff2dd, 2.6);
     key.position.set(0.8, 0.9, 0.7);
-    scene.add(key);
+    prvScene.add(key);
     const rim = new THREE.DirectionalLight(0x7a4ae0, 1.6);
     rim.position.set(-0.9, 0.3, -0.6);
-    scene.add(rim);
+    prvScene.add(rim);
     const fill = new THREE.DirectionalLight(0xffffff, 0.9);
     fill.position.set(0.2, 0.1, 1.0);
-    scene.add(fill);
+    prvScene.add(fill);
   }
-  return renderer;
+  return prvRenderer;
 }
 
 // center the model at the origin and pull the camera back until it fits
@@ -82,7 +82,7 @@ export function startPreview(canvas, gunId, rarity) {
   }
   model.scale.setScalar(1.3);
   model.rotation.y = -0.5;
-  scene.add(model);
+  prvScene.add(model);
   fitModel(cam, model);
   t = 0;
   let last = performance.now();
@@ -94,7 +94,7 @@ export function startPreview(canvas, gunId, rarity) {
       model.rotation.y += dt * 0.7;
       model.position.y = Math.sin(t * 1.4) * 0.012;
     }
-    r.render(scene, cam);
+    r.render(prvScene, cam);
     raf = requestAnimationFrame(loop);
   };
   raf = requestAnimationFrame(loop);
@@ -103,7 +103,7 @@ export function startPreview(canvas, gunId, rarity) {
 export function stopPreview() {
   if (raf) cancelAnimationFrame(raf);
   raf = 0;
-  if (model && scene) scene.remove(model);
+  if (model && prvScene) prvScene.remove(model);
   model = null;
 }
 
