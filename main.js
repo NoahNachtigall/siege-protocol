@@ -968,7 +968,7 @@ function frame() {
       hp: G.hp,
       alive: G.playerAlive,
     } : null);
-    if (G.multiplayer.inRound && G.multiplayer.room.host && G.roomBotsOn && G.bots) {
+    if (G.multiplayer.inRound && G.multiplayer.room && G.multiplayer.room.host && G.roomBotsOn && G.bots) {
       G._botNetT = (G._botNetT || 0) - dt;
       if (G._botNetT <= 0) {
         G._botNetT = 0.12;

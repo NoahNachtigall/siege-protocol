@@ -125,10 +125,6 @@ export const UI = {
       this.callbacks.onOpenPrepLoadout && this.callbacks.onOpenPrepLoadout();
       this.show('loadout');
     };
-    $('btnPhaseReady').onclick = () => {
-      this.uiClick();
-      this.callbacks.onBeginAssault && this.callbacks.onBeginAssault();
-    };
     $('loadingBack').onclick = () => { this.uiClick(); this.enterLobby(); };
     for (const id of ['teamSelect', 'lobbyTeamSelect']) {
       $(id).onchange = (event) => {
@@ -808,9 +804,8 @@ export const UI = {
     $('droneHud').classList.toggle('on', phase === 'drone');
     $('phaseTitle').textContent = phase === 'drone' ? 'ATTACKER DRONE PHASE' : 'DEFENDER SITE SETUP';
     $('phaseMessage').textContent = phase === 'drone'
-      ? 'W forward · S reverse · A left · D right. Steer the rover with your mouse.'
-      : 'Position and check your loadout. Press Esc to free the cursor; click the arena for mouse look.';
-    $('btnPhaseReady').textContent = phase === 'drone' ? 'Launch Assault' : 'Start Assault';
+      ? 'W forward · S reverse · A left · D right. Steer the rover with your mouse. The assault launches when the clock ends.'
+      : 'Position and check your loadout. Press Esc to free the cursor; click the arena for mouse look. The assault launches when the clock ends.';
     const operator = this.operators.find((entry) => entry.id === (loadout && loadout.operatorId));
     const map = this.maps.find((entry) => entry.id === (loadout && loadout.mapId));
     $('phaseOperator').textContent = `${operator ? operator.name : 'Operator'} · ${map ? map.name : 'Training Site'}`;
