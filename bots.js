@@ -149,18 +149,31 @@ export class BotManager {
     }
   }
 
-  spawn() {
+  // humans: optional {atk, def} counts of human players per team (multiplayer
+  // custom matches). Without it, solo behavior: the player fills one seat.
+  spawn(humans) {
     const world = this.game.world;
     const playerTeam = this.game.playerTeam === 'def' ? 'def' : 'atk';
-    const playerSlots = Math.max(1, this.game.multiplayer && this.game.multiplayer.connected
-      ? this.game.multiplayer.players.length
-      : 1);
-    const reservedSpawns = (playerTeam === 'atk' ? world.spawnAttack : world.spawnDef).slice(0, playerSlots);
-    const occupied = reservedSpawns.map((pos) => pos.clone());
-    const attackSpawns = playerTeam === 'atk' ? world.spawnAttack.slice(playerSlots) : world.spawnAttack;
-    const defendSpawns = playerTeam === 'def' ? world.spawnDef.slice(playerSlots) : world.spawnDef;
-    const attackerCount = playerTeam === 'atk' ? Math.max(0, 5 - playerSlots) : 5;
-    const defenderCount = playerTeam === 'def' ? Math.max(0, 5 - playerSlots) : 5;
+    let atkHumans;
+    let defHumans;
+    if (humans) {
+      atkHumans = Math.max(0, humans.atk | 0);
+      defHumans = Math.max(0, humans.def | 0);
+    } else {
+      const playerSlots = Math.max(1, this.game.multiplayer && this.game.multiplayer.connected
+        ? this.game.multiplayer.players.length
+        : 1);
+      atkHumans = playerTeam === 'atk' ? playerSlots : 0;
+      defHumans = playerTeam === 'def' ? playerSlots : 0;
+    }
+    const occupied = [
+      ...world.spawnAttack.slice(0, atkHumans),
+      ...world.spawnDef.slice(0, defHumans),
+    ].map((pos) => pos.clone());
+    const attackSpawns = world.spawnAttack.slice(atkHumans);
+    const defendSpawns = world.spawnDef.slice(defHumans);
+    const attackerCount = Math.max(0, 5 - atkHumans);
+    const defenderCount = Math.max(0, 5 - defHumans);
     for (let i = 0; i < attackerCount; i++) {
       const n = ATK_NAMES[i % ATK_NAMES.length];
       const pos = this._pickSpawn(world, attackSpawns, occupied);
@@ -173,6 +186,23 @@ export class BotManager {
       const pos = this._pickSpawn(world, defendSpawns, occupied);
       this._add(new Bot(100 + i, n, 'def', pos));
       occupied.push(pos);
+    }
+  }
+
+  // Host-authoritative multiplayer: the host simulates the bots and relays
+  // their transforms; clients apply them here instead of running local AI.
+  applyRemote(list) {
+    for (const rec of list) {
+      if (!Array.isArray(rec) || rec.length < 6) continue;
+      const bot = this.bots.find((b) => b.id === rec[0]);
+      if (!bot) continue;
+      bot.pos.set(rec[1], rec[2], rec[3]);
+      bot.group.position.copy(bot.pos);
+      bot.group.rotation.y = rec[4];
+      const wasAlive = bot.alive;
+      bot.alive = rec[5] !== 0;
+      bot.group.visible = bot.alive;
+      if (wasAlive && !bot.alive) bot.vel.set(0, 0, 0);
     }
   }
 

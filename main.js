@@ -488,6 +488,23 @@ function preparePlayerSpawn() {
   P.pitch = 0;
 }
 
+// Human player counts per team in a multiplayer match (bots fill the rest).
+function mpHumanCounts(config) {
+  const counts = { atk: 0, def: 0 };
+  const players = (G.multiplayer && G.multiplayer.players) || [];
+  for (const p of players) {
+    const t = config && config.teams && config.teams[p.id];
+    if (t === 'atk' || t === 'def') counts[t]++;
+  }
+  return counts;
+}
+
+// On non-host clients in a bot match the host simulates the bots and relays
+// their transforms, so local AI must stay off.
+function remoteBotsActive() {
+  return !!(G.roomBotsOn && G.multiplayer && G.multiplayer.connected && !G.multiplayer.room.host);
+}
+
 async function startRound(loadout, matchConfig = {}) {
   if (G.state === 'loading') return;
   G.state = 'loading';
@@ -516,7 +533,11 @@ async function startRound(loadout, matchConfig = {}) {
     G.bots = new BotManager(scene, G);
     G.gadgets = new GadgetManager(camera, G);
     G.weapons = new WeaponManager(camera, G);
-    if (!G.multiplayer || !G.multiplayer.connected) G.bots.spawn();
+    const mpOn = !!(G.multiplayer && G.multiplayer.connected);
+    if (!mpOn || matchConfig.bots) {
+      G.bots.spawn(mpOn ? mpHumanCounts(matchConfig) : null);
+    }
+    G.roomBotsOn = mpOn && !!matchConfig.bots;
   } catch (error) {
     disposeRound();
     G.state = 'menu';
@@ -867,8 +888,10 @@ function updatePreparation(dt) {
     if (G.bots) {
       G.bots.phase = G.phase;
       G.bots.defuseAvailable = false;
-      const eye = new THREE.Vector3(P.pos.x, P.pos.y + 1.5, P.pos.z);
-      G.bots.update(dt, eye, G.phase === 'drone' ? false : G.playerAlive, P.crouch);
+      if (!remoteBotsActive()) {
+        const eye = new THREE.Vector3(P.pos.x, P.pos.y + 1.5, P.pos.z);
+        G.bots.update(dt, eye, G.phase === 'drone' ? false : G.playerAlive, P.crouch);
+      }
     }
     G.phaseTime = Math.max(0, G.phaseTime - dt);
     UI.updatePreparation(G.phaseTime);
@@ -917,7 +940,9 @@ function frame() {
     }
     G.bots._playerFeet = G.bots._playerFeet || new THREE.Vector3();
     G.bots._playerFeet.set(P.pos.x, P.pos.y, P.pos.z);
-    G.bots.update(dt, new THREE.Vector3(P.pos.x, P.pos.y + P.eye, P.pos.z), G.playerAlive, P.crouch);
+    if (!remoteBotsActive()) {
+      G.bots.update(dt, new THREE.Vector3(P.pos.x, P.pos.y + P.eye, P.pos.z), G.playerAlive, P.crouch);
+    }
     G.world.update(dt);
     updateRound(dt);
 
@@ -943,6 +968,17 @@ function frame() {
       hp: G.hp,
       alive: G.playerAlive,
     } : null);
+    if (G.multiplayer.inRound && G.multiplayer.room.host && G.roomBotsOn && G.bots) {
+      G._botNetT = (G._botNetT || 0) - dt;
+      if (G._botNetT <= 0) {
+        G._botNetT = 0.12;
+        G.multiplayer.broadcastBotState(G.bots.bots.map((b) => [
+          b.id,
+          +b.pos.x.toFixed(2), +b.pos.y.toFixed(2), +b.pos.z.toFixed(2),
+          +b.group.rotation.y.toFixed(2), b.alive ? 1 : 0,
+        ]));
+      }
+    }
   }
 
   UI.tick(dt);
@@ -997,6 +1033,9 @@ UI.init({
   onHostRoom: (name) => connectRoom('host', name),
   onJoinRoom: (name, code) => connectRoom('join', name, code),
   onStartRoom: () => startHostedRoom(),
+  onSetSide: (team) => {
+    if (G.multiplayer && G.multiplayer.connected) G.multiplayer.setTeam(team);
+  },
   onLeaveRoom: () => {
     if (G.multiplayer) G.multiplayer.leave();
     G.state = 'menu';
@@ -1018,7 +1057,7 @@ G.multiplayer = new MultiplayerClient(scene, {
         return;
       }
       G.multiplayer.room.team = team;
-      const matchConfig = { mapId: config.mapId, team };
+      const matchConfig = { mapId: config.mapId, team, bots: !!config.bots, teams: config.teams || {} };
       UI.setSharedMatchConfig(matchConfig);
       startRound(UI.copyLoadout(), matchConfig).catch((error) => {
         console.error('Could not prepare operation:', error);
@@ -1041,6 +1080,9 @@ G.multiplayer = new MultiplayerClient(scene, {
     bot.lastAttacker = message.playerName;
     G.bots.damage(bot, message.damage, message.head, false, false);
   },
+  onBotState: (bots) => {
+    if (G.bots) G.bots.applyRemote(bots);
+  },
   onPlayerDamage: (message) => {
     if (!G.multiplayer || !G.multiplayer.room || message.targetId !== G.multiplayer.room.playerId) return;
     const attacker = G.multiplayer.remote.get(message.attackerId);
@@ -1059,7 +1101,11 @@ G.multiplayer = new MultiplayerClient(scene, {
 function startHostedRoom() {
   try {
     G.loadout = UI.copyLoadout();
-    G.multiplayer.startRound({ team: G.loadout.team, mapId: G.loadout.mapId });
+    G.multiplayer.startRound({
+      team: G.loadout.team,
+      mapId: G.loadout.mapId,
+      bots: UI._roomBots !== false,
+    });
   } catch (error) {
     UI.multiplayerStatus(error.message);
   }
@@ -1071,6 +1117,7 @@ async function connectRoom(action, name, code = '') {
     const profile = UI.copyLoadout();
     if (action === 'host') await G.multiplayer.host(name, profile.operatorId, profile.skinId);
     else await G.multiplayer.join(name, code, profile.operatorId, profile.skinId);
+    if (G.multiplayer && G.multiplayer.connected) G.multiplayer.setTeam(G.loadout.team);
   } catch (error) {
     UI.multiplayerStatus(error.message);
   }

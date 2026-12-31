@@ -40,6 +40,7 @@ class Peer:
         self.operator_id = "atk-wayfinder"
         self.skin_id = "field"
         self.team = None
+        self.choice = None
         self.room = None
         self.host = False
         self.seat = -1
@@ -77,6 +78,7 @@ def player_list(room):
             "operatorId": peer.operator_id,
             "skinId": peer.skin_id,
             "team": peer.team,
+            "choice": peer.choice,
         }
         for peer in room.clients.values()
     ]
@@ -189,6 +191,16 @@ def handle_message(peer, message):
     if not room:
         peer.send({"type": "error", "message": "Join a room before sending game updates."})
         return
+    if message.get("type") == "team":
+        if message.get("team") in ("atk", "def"):
+            peer.choice = message.get("team")
+        broadcast(room, {"type": "players", "players": player_list(room)})
+        return
+    if message.get("type") == "botState":
+        bots = message.get("bots")
+        if isinstance(bots, list) and len(bots) <= 16:
+            broadcast(room, {"type": "botState", "bots": bots}, exclude=peer)
+        return
     if message.get("type") == "start":
         if not peer.host:
             peer.send({"type": "error", "message": "Only the host can start the operation."})
@@ -197,22 +209,26 @@ def handle_message(peer, message):
         requested = requested if isinstance(requested, dict) else {}
         host_team = requested.get("team")
         host_team = host_team if host_team in ("atk", "def") else "atk"
+        bots = bool(requested.get("bots"))
         with rooms_lock:
-            if len(room.clients) < 2:
-                peer.send({"type": "error", "message": "At least two players are required for a player-versus-player match."})
+            if len(room.clients) < 2 and not bots:
+                peer.send({"type": "error", "message": "At least two players are required — or enable bots to play solo."})
                 return
             room.started = True
             room.seed = random.SystemRandom().randrange(1, 0xFFFFFFFF)
             teams = {}
             other_team = "def" if host_team == "atk" else "atk"
             for index, client in enumerate(room.clients.values()):
-                client.team = host_team if index % 2 == 0 else other_team
+                if client.choice in ("atk", "def"):
+                    client.team = client.choice
+                else:
+                    client.team = host_team if index % 2 == 0 else other_team
                 teams[client.peer_id] = client.team
             players = player_list(room)
         map_id = str(requested.get("mapId", "relay-depot"))
         if not re.fullmatch(r"[a-z0-9_-]{1,32}", map_id):
             map_id = "relay-depot"
-        config = {"mapId": map_id, "teams": teams}
+        config = {"mapId": map_id, "teams": teams, "bots": bots}
         broadcast(room, {"type": "players", "players": players})
         broadcast(room, {"type": "start", "seed": room.seed, "config": config})
     elif message.get("type") == "profile":

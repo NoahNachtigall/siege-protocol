@@ -205,6 +205,9 @@
   .lob-icon-btn { height:34px; padding:0 12px; background:#0b121b; border:1px solid #2a3a4d; color:#9fb0c2; cursor:pointer;
     font:inherit; font-size:10px; font-weight:700; letter-spacing:2px; }
   .lob-icon-btn:hover { color:#ffd58a; border-color:#e8a33d; }
+  .lob-nav-btn { height:40px; padding:0 18px; background:#101a26; border:1px solid #33475e; color:#dfe6ee; cursor:pointer;
+    font:inherit; font-size:12px; font-weight:800; letter-spacing:1.5px; white-space:nowrap; }
+  .lob-nav-btn:hover { color:#ffd58a; border-color:#e8a33d; background:#241a0c; }
   /* hero banner (play tab) */
   .hero { position:relative; height:230px; margin:-16px -18px 16px; overflow:hidden; border-bottom:1px solid #1a2634;
     background:
@@ -500,7 +503,7 @@
       <div class="hintline">Online play connects players directly, peer-to-peer — no server to run. Host a room and share the six-character code with friends; anyone who opens this site can join. On a LAN you can also run <kbd>python server.py</kbd> and add <kbd>?net=ws</kbd> for the classic room server.</div>
     </div>
     <div id="roomLobby" class="hidden">
-      <div class="config-note">Custom matches are player-versus-player only: no NPC teammates or enemies. At least two players are required.</div>
+      <div class="config-note">Custom match: everyone picks a side, empty seats can be filled with bots — solo-vs-bots practice or full squad ops.</div>
       <div class="attlab" style="text-align:center">ROOM CODE</div>
       <div id="roomCode" class="room-code">------</div>
       <button class="btn small" id="btnCopyRoom">Copy Code</button>
@@ -509,13 +512,14 @@
       <div class="match-config" id="lobbyConfig">
         <h2 class="sect">Operation Setup</h2>
         <div class="config-grid">
-          <div class="config-field host-setting"><label for="lobbyTeamSelect">HOST TEAM</label><select id="lobbyTeamSelect"></select></div>
+          <div class="config-field"><label for="lobbyTeamSelect">YOUR SIDE</label><select id="lobbyTeamSelect"></select></div>
           <div class="config-field host-setting"><label for="lobbyMapSelect">MAP (HOST)</label><select id="lobbyMapSelect"></select></div>
+          <div class="config-field host-setting"><label for="botsToggle">BOTS (HOST)</label><label style="display:flex;gap:8px;align-items:center;color:#b9c6d4;font-size:12px;letter-spacing:1px"><input type="checkbox" id="botsToggle" checked> FILL EMPTY SEATS WITH BOTS</label></div>
           <div class="config-field"><label for="lobbyOperatorSelect">YOUR OPERATOR</label><select id="lobbyOperatorSelect"></select></div>
           <div class="config-field"><label for="lobbySkinSelect">YOUR UNIFORM</label><select id="lobbySkinSelect"></select></div>
         </div>
         <div id="lobbyOperatorCard" class="operator-card"></div>
-        <div class="config-note">The host sets the map and starting side; teams are balanced automatically. Choose your own operator and uniform.</div>
+        <div class="config-note">Pick your side — empty seats are filled with bots when enabled. The host sets the map and starts the match.</div>
       </div>
       <button class="btn primary" id="btnStartRoom" disabled>Start PvP Match</button>
       <button class="btn" id="btnLeaveRoom">Leave Room</button>
@@ -558,8 +562,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#ffd58a" stroke-width="1.8"/><path d="M12 6.8v10.4M9.4 9.6h3.7a1.9 1.9 0 0 1 0 3.8H9.9" fill="none" stroke="#ffd58a" stroke-width="1.6" stroke-linecap="round"/></svg>
           <b id="lobCredits">0</b><i>CR</i>
         </div>
-        <button class="lob-icon-btn" id="btnMultiLobby" type="button" title="Online Multiplayer">⚔</button>
-        <button class="lob-icon-btn" id="btnBugs" type="button" title="Report a Bug">🐞</button>
+        <button class="lob-nav-btn" id="btnMultiLobby" type="button" title="Online Multiplayer">⚔ MULTIPLAYER</button>
+        <button class="lob-nav-btn" id="btnBugs" type="button" title="Report a Bug">🐞 REPORT A BUG</button>
         <button class="lob-icon-btn" id="btnSettingsLobby" type="button" title="Settings">⚙</button>
       </div>
     </div>

@@ -353,6 +353,10 @@ export class MultiplayerClient {
       this.handlers.onBotDamage && this.handlers.onBotDamage(message);
       return;
     }
+    if (message.type === 'botState') {
+      this.handlers.onBotState && this.handlers.onBotState(message.bots);
+      return;
+    }
     if (message.type === 'playerDamage') {
       this.handlers.onPlayerDamage && this.handlers.onPlayerDamage(message);
     }
@@ -453,6 +457,14 @@ export class MultiplayerClient {
   startRound(config = {}) {
     if (!this.connected || !this.room.host) throw new Error('Only the room host can start the operation.');
     this._send({ type: 'start', config });
+  }
+
+  setTeam(team) {
+    if (this.connected && (team === 'atk' || team === 'def')) this._send({ type: 'team', team });
+  }
+
+  broadcastBotState(bots) {
+    if (this.connected && this.room && this.room.host) this._send({ type: 'botState', bots });
   }
 
   updateProfile(operatorId, skinId) {

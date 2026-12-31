@@ -137,8 +137,13 @@ export const UI = {
         this.populateOperators();
         this.syncGadgets();
         this.notifyProfileChange();
+        if (id === 'lobbyTeamSelect') this.callbacks.onSetSide && this.callbacks.onSetSide(this.loadout.team);
       };
     }
+    $('botsToggle').onchange = (event) => {
+      this._roomBots = !!event.target.checked;
+      this.refreshStartButton();
+    };
     for (const id of ['mapSelect', 'lobbyMapSelect']) {
       $(id).onchange = (event) => {
         this.loadout.mapId = event.target.value;
@@ -835,28 +840,43 @@ export const UI = {
     $('btnBackMultiplayer').classList.add('hidden');
     $('roomCode').textContent = room.code;
     $('btnStartRoom').classList.toggle('hidden', !room.host);
-    $('lobbyTeamSelect').disabled = !room.host;
+    $('lobbyTeamSelect').disabled = false;
     $('lobbyMapSelect').disabled = !room.host;
+    $('botsToggle').disabled = !room.host;
     document.querySelectorAll('.host-setting').forEach((field) => field.classList.toggle('hidden', !room.host));
     $('lobbyTeamSelect').value = this.loadout.team;
     $('lobbyMapSelect').value = this.loadout.mapId;
     $('lobbyOperatorSelect').value = this.loadout.operatorId;
     $('lobbySkinSelect').value = this.loadout.skinId;
+    $('botsToggle').checked = this._roomBots !== false;
     this.updateOperatorCards();
     this.multiplayerStatus(room.host
-      ? 'Room created. Invite at least one opponent; teams are assigned when the PvP match starts.'
-      : 'Connected. The host will choose the map and starting side before the PvP match.');
+      ? 'Room created. Pick your side, invite friends or let bots fill the seats, then start.'
+      : 'Connected. Pick your side — the host sets the map and starts the match.');
     this.show('multiplayer');
   },
 
+  refreshStartButton() {
+    const players = (this._lastPlayers || []);
+    const room = this._lastRoom;
+    if (!room || !room.host) return;
+    const bots = this._roomBots !== false;
+    $('btnStartRoom').disabled = players.length < 2 && !bots;
+  },
+
   multiplayerPlayers(players, room) {
+    this._lastPlayers = players;
+    this._lastRoom = room;
     const list = $('roomPlayers');
     list.replaceChildren();
     for (const player of players) {
       const item = document.createElement('li');
       const operator = this.operators.find((entry) => entry.id === player.operatorId);
       const skin = this.skins.find((entry) => entry.id === player.skinId);
-      const side = player.team === 'atk' ? 'ATTACKERS' : player.team === 'def' ? 'DEFENDERS' : 'SIDE SET AT START';
+      const side = player.team === 'atk' ? 'ATTACKERS'
+        : player.team === 'def' ? 'DEFENDERS'
+          : player.choice === 'atk' ? 'ATTACKERS (PICK)'
+            : player.choice === 'def' ? 'DEFENDERS (PICK)' : 'SIDE SET AT START';
       const profile = `${operator ? ` · ${operator.name}${skin ? ` / ${skin.name}` : ''}` : ''} · ${side}`;
       item.textContent = `${player.name}${player.host ? ' — HOST' : ''}${room && player.id === room.playerId ? ' (YOU)' : ''}${profile}`;
       list.appendChild(item);
@@ -864,10 +884,12 @@ export const UI = {
     $('roomPlayerCount').textContent = `${players.length} / 4 OPERATORS`;
     if (room) {
       $('btnStartRoom').classList.toggle('hidden', !room.host);
-      $('btnStartRoom').disabled = players.length < 2;
+      const bots = this._roomBots !== false;
+      $('btnStartRoom').disabled = players.length < 2 && !bots;
       if (room.host) this.multiplayerStatus(players.length < 2
-        ? 'Waiting for at least one opponent. NPCs are disabled in custom matches.'
-        : 'Opponent connected. Choose the map and your team, then start the PvP match.');
+        ? (bots ? 'Solo operation ready — bots will fill the other seats. Start when ready.'
+          : 'Waiting for at least one opponent, or enable bots to start solo.')
+        : 'Squad ready. Pick your side, choose the map, then start the match.');
     }
   },
 
@@ -877,6 +899,8 @@ export const UI = {
     $('btnBackMultiplayer').classList.remove('hidden');
     $('roomPlayers').replaceChildren();
     $('roomPlayerCount').textContent = '0 / 4 OPERATORS';
+    this._lastPlayers = [];
+    this._lastRoom = null;
     this.multiplayerStatus('Host a new room or join with a room code.');
   },
 

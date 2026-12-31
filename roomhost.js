@@ -54,6 +54,7 @@ export class RoomHost {
       operatorId: p.operatorId,
       skinId: p.skinId,
       team: p.team,
+      choice: p.choice || null,
     }));
   }
 
@@ -83,8 +84,9 @@ export class RoomHost {
       }
       const requested = message.config && typeof message.config === 'object' ? message.config : {};
       const hostTeam = requested.team === 'def' ? 'def' : 'atk';
-      if (this.clients.size < 2) {
-        this.deliver(peerId, { type: 'error', message: 'At least two players are required for a player-versus-player match.' });
+      const bots = !!requested.bots;
+      if (this.clients.size < 2 && !bots) {
+        this.deliver(peerId, { type: 'error', message: 'At least two players are required — or enable bots to play solo.' });
         return;
       }
       this.started = true;
@@ -93,14 +95,27 @@ export class RoomHost {
       const other = hostTeam === 'atk' ? 'def' : 'atk';
       let index = 0;
       for (const client of this.clients.values()) {
-        client.team = index % 2 === 0 ? hostTeam : other;
+        client.team = client.choice === 'atk' || client.choice === 'def'
+          ? client.choice
+          : (index % 2 === 0 ? hostTeam : other);
         index++;
       }
       for (const [id, client] of this.clients) teams[id] = client.team;
       let mapId = String(requested.mapId || 'relay-depot');
       if (!/^[a-z0-9_-]{1,32}$/.test(mapId)) mapId = 'relay-depot';
       this.broadcast({ type: 'players', players: this.playerList() });
-      this.broadcast({ type: 'start', seed: this.seed, config: { mapId, teams } });
+      this.broadcast({ type: 'start', seed: this.seed, config: { mapId, teams, bots } });
+      return;
+    }
+    if (type === 'team') {
+      if (message.team === 'atk' || message.team === 'def') peer.choice = message.team;
+      this.broadcast({ type: 'players', players: this.playerList() });
+      return;
+    }
+    if (type === 'botState') {
+      if (Array.isArray(message.bots) && message.bots.length <= 16) {
+        this.broadcast({ type: 'botState', bots: message.bots }, peerId);
+      }
       return;
     }
     if (type === 'profile') {
@@ -198,6 +213,7 @@ export class RoomHost {
       operatorId: RoomHost.validId(operatorId) ? operatorId : 'atk-wayfinder',
       skinId: RoomHost.validId(skinId) ? skinId : 'field',
       team: null,
+      choice: null,
       seat,
       host: message.type === 'create',
     });
