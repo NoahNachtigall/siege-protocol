@@ -190,19 +190,29 @@ export class BotManager {
   }
 
   // Host-authoritative multiplayer: the host simulates the bots and relays
-  // their transforms; clients apply them here instead of running local AI.
+  // their transforms; clients store the relayed targets here and interpolate
+  // between them via updateRemote() so movement looks smooth at 8 Hz.
   applyRemote(list) {
     for (const rec of list) {
       if (!Array.isArray(rec) || rec.length < 6) continue;
       const bot = this.bots.find((b) => b.id === rec[0]);
       if (!bot) continue;
-      bot.pos.set(rec[1], rec[2], rec[3]);
-      bot.group.position.copy(bot.pos);
+      bot.netTarget = bot.netTarget || new THREE.Vector3();
+      bot.netTarget.set(rec[1], rec[2], rec[3]);
       bot.group.rotation.y = rec[4];
       const wasAlive = bot.alive;
       bot.alive = rec[5] !== 0;
       bot.group.visible = bot.alive;
       if (wasAlive && !bot.alive) bot.vel.set(0, 0, 0);
+    }
+  }
+
+  updateRemote(dt) {
+    const k = Math.min(1, dt * 10);
+    for (const bot of this.bots) {
+      if (!bot.netTarget) continue;
+      bot.pos.lerp(bot.netTarget, k);
+      bot.group.position.copy(bot.pos);
     }
   }
 

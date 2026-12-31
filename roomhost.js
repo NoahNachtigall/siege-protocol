@@ -118,6 +118,22 @@ export class RoomHost {
       }
       return;
     }
+    if (type === 'ping') {
+      if (!peer.host) {
+        const host = [...this.clients.entries()].find(([, c]) => c.host);
+        if (host) this.deliver(host[0], { type: 'ping', t: message.t, from: peerId }, peerId);
+      }
+      return;
+    }
+    if (type === 'pong') {
+      const to = String(message.to || '');
+      if (this.clients.has(to)) this.deliver(to, { type: 'pong', t: message.t, to }, peerId);
+      return;
+    }
+    if (type === 'kill') {
+      this.broadcast({ type: 'kill', victim: message.victim, killer: message.killer, head: !!message.head }, peerId);
+      return;
+    }
     if (type === 'profile') {
       if (RoomHost.validId(message.operatorId)) peer.operatorId = message.operatorId;
       if (RoomHost.validId(message.skinId)) peer.skinId = message.skinId;

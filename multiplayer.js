@@ -357,6 +357,24 @@ export class MultiplayerClient {
       this.handlers.onBotState && this.handlers.onBotState(message.bots);
       return;
     }
+    if (message.type === 'kill') {
+      this.handlers.onKill && this.handlers.onKill(message);
+      return;
+    }
+    if (message.type === 'ping') {
+      // only the host answers pings; it is the relay all clients measure against
+      if (this.room && this.room.host && message.from !== this.room.playerId) {
+        this._send({ type: 'pong', t: message.t, to: message.from });
+      }
+      return;
+    }
+    if (message.type === 'pong') {
+      if (Number.isFinite(message.t)) {
+        this.pingMs = Math.round(performance.now() - message.t);
+        this.handlers.onPing && this.handlers.onPing(this.pingMs);
+      }
+      return;
+    }
     if (message.type === 'playerDamage') {
       this.handlers.onPlayerDamage && this.handlers.onPlayerDamage(message);
     }
@@ -431,6 +449,13 @@ export class MultiplayerClient {
   }
 
   update(dt, player) {
+    if (this.connected && this.room && !this.room.host) {
+      this._pingT = (this._pingT || 0) - dt;
+      if (this._pingT <= 0) {
+        this._pingT = 2;
+        this._send({ type: 'ping', t: performance.now(), from: this.room.playerId });
+      }
+    }
     if (this.inRound && this.connected && player) {
       this.stateTimer -= dt;
       if (this.stateTimer <= 0) {
@@ -449,9 +474,14 @@ export class MultiplayerClient {
       }
     }
     for (const avatar of this.remote.values()) {
-      avatar.group.position.lerp(avatar.target, Math.min(1, dt * 14));
-      avatar.group.rotation.y = avatar.yaw;
+      avatar.group.position.lerp(avatar.target, Math.min(1, dt * 16));
+      const dy = ((avatar.yaw - avatar.group.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      avatar.group.rotation.y += dy * Math.min(1, dt * 14);
     }
+  }
+
+  reportKill(victimId, killerId, head) {
+    if (this.connected && this.inRound) this._send({ type: 'kill', victim: victimId, killer: killerId, head: !!head });
   }
 
   startRound(config = {}) {

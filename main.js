@@ -63,6 +63,8 @@ const G = {
   damageRemotePlayer(playerId, dmg, head, melee = false) {
     if (this.state === 'playing' && this.multiplayer) {
       this.multiplayer.reportPlayerDamage(playerId, dmg, head, melee);
+      UI.hitmarker(false);
+      AudioSys.hitmarker();
     }
   },
   damagePlayer(dmg, fromPos, attackerName, head = false) {
@@ -895,6 +897,8 @@ function updatePreparation(dt) {
       if (!remoteBotsActive()) {
         const eye = new THREE.Vector3(P.pos.x, P.pos.y + 1.5, P.pos.z);
         G.bots.update(dt, eye, G.phase === 'drone' ? false : G.playerAlive, P.crouch);
+      } else {
+        G.bots.updateRemote(dt);
       }
     }
     if (G.phase === 'defender-setup' && G.playerTeam === 'def' && G.gadgets) {
@@ -947,6 +951,8 @@ function frame() {
     G.bots._playerFeet.set(P.pos.x, P.pos.y, P.pos.z);
     if (!remoteBotsActive()) {
       G.bots.update(dt, new THREE.Vector3(P.pos.x, P.pos.y + P.eye, P.pos.z), G.playerAlive, P.crouch);
+    } else {
+      G.bots.updateRemote(dt);
     }
     G.world.update(dt);
     updateRound(dt);
@@ -1083,17 +1089,39 @@ G.multiplayer = new MultiplayerClient(scene, {
     const bot = G.bots.bots.find((candidate) => candidate.id === message.botId);
     if (!bot || !bot.alive) return;
     bot.lastAttacker = message.playerName;
+    const wasAlive = bot.alive;
     G.bots.damage(bot, message.damage, message.head, false, false);
+    if (wasAlive && !bot.alive) UI.killfeed(`${message.playerName} ▸ ${bot.name}`);
   },
   onBotState: (bots) => {
     if (G.bots) G.bots.applyRemote(bots);
   },
+  onPing: (ms) => UI.multiplayerPing(ms),
   onPlayerDamage: (message) => {
     if (!G.multiplayer || !G.multiplayer.room || message.targetId !== G.multiplayer.room.playerId) return;
     const attacker = G.multiplayer.remote.get(message.attackerId);
+    const wasAlive = G.playerAlive;
     G.damagePlayer(message.damage, attacker && attacker.group.position, message.attackerName, message.head);
+    if (wasAlive && !G.playerAlive && message.attackerId && message.attackerId !== G.multiplayer.room.playerId) {
+      G.multiplayer.reportKill(message.targetId, message.attackerId, message.head);
+    }
   },
-  onRemoteDeath: (player) => UI.killfeed(`You ▸ ${player.name}`),
+  onKill: (message) => {
+    const room = G.multiplayer && G.multiplayer.room;
+    if (!room) return;
+    const nameOf = (id) => {
+      const p = (G.multiplayer.players || []).find((entry) => entry.id === id);
+      return p ? p.name : 'Operator';
+    };
+    if (message.killer === room.playerId) {
+      UI.killfeed(`You ▸ ${nameOf(message.victim)}${message.head ? ' (HEADSHOT)' : ''}`);
+      UI.hitmarker(true);
+      AudioSys.killConfirm();
+    } else {
+      UI.killfeed(`${nameOf(message.killer)} ▸ ${nameOf(message.victim)}${message.head ? ' (HEADSHOT)' : ''}`);
+    }
+  },
+  onRemoteDeath: () => {},
   onRoundEnd: (winnerTeam) => {
     if (G.state === 'end' || G.state === 'menu') return;
     const won = winnerTeam === G.playerTeam;
@@ -1122,7 +1150,8 @@ async function connectRoom(action, name, code = '') {
     const profile = UI.copyLoadout();
     if (action === 'host') await G.multiplayer.host(name, profile.operatorId, profile.skinId);
     else await G.multiplayer.join(name, code, profile.operatorId, profile.skinId);
-    if (G.multiplayer && G.multiplayer.connected) G.multiplayer.setTeam(G.loadout.team);
+    // team choice is NOT auto-sent here: the room alternates players onto
+    // opposing teams until someone explicitly picks a side in the lobby
   } catch (error) {
     UI.multiplayerStatus(error.message);
   }

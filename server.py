@@ -201,6 +201,25 @@ def handle_message(peer, message):
         if isinstance(bots, list) and len(bots) <= 16:
             broadcast(room, {"type": "botState", "bots": bots}, exclude=peer)
         return
+    if message.get("type") == "ping":
+        if not peer.host:
+            host = next((p for p in room.clients.values() if p.host), None)
+            if host is not None:
+                host.send({"type": "ping", "t": message.get("t"), "from": peer.peer_id})
+        return
+    if message.get("type") == "pong":
+        to = room.clients.get(str(message.get("to", "")))
+        if to is not None:
+            to.send({"type": "pong", "t": message.get("t"), "to": message.get("to")})
+        return
+    if message.get("type") == "kill":
+        broadcast(room, {
+            "type": "kill",
+            "victim": message.get("victim"),
+            "killer": message.get("killer"),
+            "head": bool(message.get("head")),
+        }, exclude=peer)
+        return
     if message.get("type") == "start":
         if not peer.host:
             peer.send({"type": "error", "message": "Only the host can start the operation."})

@@ -844,6 +844,13 @@ export const UI = {
     $('multiplayerStatus').textContent = message;
   },
 
+  multiplayerPing(ms) {
+    const room = this._lastRoom;
+    $('roomPing').textContent = room && room.host
+      ? 'YOU ARE THE HOST — RELAYING THE ROOM'
+      : (ms == null ? '' : `YOUR PING ~${ms} MS`);
+  },
+
   multiplayerJoined(room) {
     $('roomConnect').classList.add('hidden');
     $('roomLobby').classList.remove('hidden');
@@ -859,6 +866,8 @@ export const UI = {
     $('lobbyOperatorSelect').value = this.loadout.operatorId;
     $('lobbySkinSelect').value = this.loadout.skinId;
     $('botsToggle').checked = this._roomBots !== false;
+    this._lastRoom = room;
+    this.multiplayerPing(null);
     this.updateOperatorCards();
     this.multiplayerStatus(room.host
       ? 'Room created. Pick your side, invite friends or let bots fill the seats, then start.'
@@ -892,6 +901,15 @@ export const UI = {
       list.appendChild(item);
     }
     $('roomPlayerCount').textContent = `${players.length} / 4 OPERATORS`;
+    // reflect the team the room assigned us (alternated at start) in the side
+    // picker, unless the player is actively choosing one
+    if (room) {
+      const local = players.find((player) => player.id === room.playerId);
+      const select = $('lobbyTeamSelect');
+      if (local && local.team && select && document.activeElement !== select && select.value !== local.team) {
+        select.value = local.team;
+      }
+    }
     if (room) {
       $('btnStartRoom').classList.toggle('hidden', !room.host);
       const bots = this._roomBots !== false;
@@ -911,6 +929,7 @@ export const UI = {
     $('roomPlayerCount').textContent = '0 / 4 OPERATORS';
     this._lastPlayers = [];
     this._lastRoom = null;
+    $('roomPing').textContent = '';
     this.multiplayerStatus('Host a new room or join with a room code.');
   },
 
